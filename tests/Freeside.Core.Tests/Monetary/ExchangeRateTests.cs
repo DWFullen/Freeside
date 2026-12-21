@@ -55,4 +55,26 @@ public sealed class ExchangeRateTests
     public void The_timestamp_must_be_utc() =>
         Assert.Throws<ArgumentException>(() =>
             new ExchangeRate("65000", Currency.Usd, "test", new DateTimeOffset(2026, 9, 30, 8, 0, 0, TimeSpan.FromHours(-4))));
+
+    [Theory]
+    [InlineData("100000", "100000", 0)]
+    [InlineData("100000", "102000", 200)]
+    [InlineData("100000", "98000", 200)]
+    [InlineData("100000.10", "102000.10", 200)]
+    [InlineData("100000", "100000.01", 1)]
+    public void Deviation_is_exact_basis_points_of_this_rate_rounded_up(string self, string other, long expected)
+    {
+        var at = new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(expected, new ExchangeRate(self, Currency.Usd, "a", at).DeviationBps(new ExchangeRate(other, Currency.Usd, "b", at)));
+    }
+
+    [Fact]
+    public void Rates_in_different_currencies_are_not_compared()
+    {
+        var at = new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.Throws<ArgumentException>(() =>
+            new ExchangeRate("1", Currency.Usd, "a", at).DeviationBps(new ExchangeRate("1", Currency.FromCode("JPY"), "b", at)));
+    }
 }

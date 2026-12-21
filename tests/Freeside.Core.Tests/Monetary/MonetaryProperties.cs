@@ -118,4 +118,19 @@ public sealed class MonetaryProperties
         var text = scale == 0 ? digits : digits[..^scale] + "." + digits[^scale..];
         return (new ExchangeRate(text, currency, "property", _asOf), numerator, BigInteger.Pow(10, scale));
     }
+
+    [Property(MaxTest = 1000)]
+    public bool Deviation_is_zero_only_for_equal_rates_and_bounds_the_difference(ulong rawA, ulong rawB)
+    {
+        var a = (rawA % 10_000_000_000UL) + 1;
+        var b = (rawB % 10_000_000_000UL) + 1;
+        var deviation = new ExchangeRate(a.ToString(CultureInfo.InvariantCulture), Currency.Usd, "a", _asOf)
+            .DeviationBps(new ExchangeRate(b.ToString(CultureInfo.InvariantCulture), Currency.Usd, "b", _asOf));
+
+        // deviation = ceil(|a - b| * 10000 / a): the exact value lies in (deviation - 1, deviation].
+        var difference = new BigInteger(a > b ? a - b : b - a) * 10_000;
+        return (deviation == 0) == (a == b)
+            && difference <= new BigInteger(deviation) * a
+            && difference > new BigInteger(deviation - 1) * a;
+    }
 }

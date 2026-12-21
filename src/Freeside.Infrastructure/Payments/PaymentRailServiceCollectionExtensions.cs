@@ -112,12 +112,41 @@ public static class PaymentRailServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.TryAddScoped<Checkout.CheckoutService>();
+        services.TryAddScoped<Checkout.FreeClaimService>();
         services.TryAddScoped<Library.LibraryService>();
         if (configuration[$"{PaymentOptions.SectionName}:PayoutPlanAdapter"] == StrikeOptions.FakeAdapter)
         {
             services.AddFake<IPayoutPlanSource, Checkout.UnsignedPayoutPlans>();
         }
 
+        if (configuration[$"{PaymentOptions.SectionName}:RateAdapter"] == PaymentOptions.ExchangeRateAdapter)
+        {
+            services.AddExchangeRates();
+        }
+
+        return services;
+    }
+
+    /// <summary>The BTC/USD rate from exchange tickers (#14, #90).</summary>
+    internal static IServiceCollection AddExchangeRates(this IServiceCollection services)
+    {
+        services.AddOptions<Rates.RateOptions>()
+            .BindConfiguration(Rates.RateOptions.SectionName)
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<Rates.RateOptions>, Rates.RateOptionsValidator>());
+        services.AddHttpClient(Rates.ExchangeRateSource.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            })
+            .ConfigureHttpClient(client =>
+            {
+                // Coinbase refuses requests without one. Generic: it names no merchant.
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("rates-client/1.0");
+                client.Timeout = Timeout.InfiniteTimeSpan;
+            });
+        services.TryAddSingleton<IRateSource, Rates.ExchangeRateSource>();
         return services;
     }
 

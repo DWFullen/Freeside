@@ -21,10 +21,16 @@ public sealed class PaymentOptions
     public StrikeOptions Strike { get; set; } = new();
 
     /// <summary>
-    /// <c>Fake</c> (regtest only) for <see cref="Fakes.FakeRateSource"/>, or unset: no rate source,
-    /// so checkout is refused until #90 adds the real one.
+    /// <c>Exchanges</c> for public exchange tickers (<c>Payments:Rates</c>, #90), <c>Fake</c>
+    /// (regtest only) for <see cref="Fakes.FakeRateSource"/>, or unset: no rate source, so checkout
+    /// is refused.
     /// </summary>
     public string? RateAdapter { get; set; }
+
+    public const string ExchangeRateAdapter = "Exchanges";
+
+    /// <summary>Free titles one account may claim in 24 hours (project.md §4.3).</summary>
+    public int FreeClaimsPerDay { get; set; } = 20;
 
     /// <summary>
     /// <c>Fake</c> (regtest only) reads payout rails without the P4 signature check, or unset: no
@@ -109,7 +115,17 @@ internal sealed class PaymentOptionsValidator : IValidateOptions<PaymentOptions>
             failures.Add($"Payments:Strike:Adapter must be '{StrikeOptions.FakeAdapter}' or unset. The real Strike adapter doesn't exist yet (docs/plans/placeholders.md, strike-api).");
         }
 
-        foreach (var (key, value) in new[] { ("RateAdapter", options.RateAdapter), ("PayoutPlanAdapter", options.PayoutPlanAdapter) })
+        if (options.FreeClaimsPerDay is < 1 or > 1_000)
+        {
+            failures.Add("Payments:FreeClaimsPerDay must be between 1 and 1,000.");
+        }
+
+        if (!string.IsNullOrEmpty(options.RateAdapter) && options.RateAdapter is not (StrikeOptions.FakeAdapter or PaymentOptions.ExchangeRateAdapter))
+        {
+            failures.Add($"Payments:RateAdapter must be '{PaymentOptions.ExchangeRateAdapter}', '{StrikeOptions.FakeAdapter}' or unset.");
+        }
+
+        foreach (var (key, value) in new[] { ("PayoutPlanAdapter", options.PayoutPlanAdapter) })
         {
             if (!string.IsNullOrEmpty(value) && value != StrikeOptions.FakeAdapter)
             {

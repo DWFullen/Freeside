@@ -47,6 +47,24 @@ public sealed record ExchangeRate
 
     internal BigInteger Denominator { get; }
 
+    /// <summary>
+    /// How far <paramref name="other"/> is from this rate, in basis points of this rate, rounded
+    /// up. Exact: computed on the fractions, never in floating point.
+    /// </summary>
+    public long DeviationBps(ExchangeRate other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (other.Quote != Quote)
+        {
+            throw new ArgumentException("Rates in different currencies can't be compared.", nameof(other));
+        }
+
+        var self = Numerator * other.Denominator;
+        var difference = BigInteger.Abs(self - (other.Numerator * Denominator)) * 10_000;
+        var (quotient, remainder) = BigInteger.DivRem(difference, self);
+        return (long)BigInteger.Min(quotient + (remainder.IsZero ? 0 : 1), long.MaxValue);
+    }
+
     public override string ToString() => $"{Rate} {Quote.Code}/BTC ({Source}, {AsOf:O})";
 
     // Accepts only ASCII digits with an optional single decimal point between digits: no sign,

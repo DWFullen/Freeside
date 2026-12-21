@@ -148,7 +148,7 @@ public sealed partial class CheckoutService(
         }
         else
         {
-            claimToken = Base64Url(RandomNumberGenerator.GetBytes(32));
+            claimToken = ClaimTokens.New();
             holder = EntitlementHolder.ForClaimTokenHash(ClaimTokens.Hash(claimToken));
         }
 
@@ -204,9 +204,6 @@ public sealed partial class CheckoutService(
     private RailLayer? Layer(string rail) =>
         services.GetServices<IPaymentRail>().FirstOrDefault(r => r.Id.Value == rail)?.Layer;
 
-    private static string Base64Url(byte[] bytes) =>
-        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
     [LoggerMessage(Level = LogLevel.Error, Message = "Checkout refused: no {Missing} is configured.")]
     private static partial void LogNotConfigured(ILogger logger, string missing);
 
@@ -217,6 +214,10 @@ public sealed partial class CheckoutService(
 /// <summary>Guest claim tokens (AGENTS.md §5.1): 256 bits, stored only as their SHA-256.</summary>
 public static class ClaimTokens
 {
+    /// <summary>A new claim code: 256 random bits, base64url (AGENTS.md §5.1).</summary>
+    public static string New() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
     public static string Hash(string token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);

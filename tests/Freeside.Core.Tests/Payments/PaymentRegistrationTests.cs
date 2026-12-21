@@ -69,6 +69,8 @@ public sealed class PaymentRegistrationTests
     [InlineData("Payments:Breaker:Cooldown", "00:00:00")]
     [InlineData("Payments:OnChainMinimumUsdCents", "-1")]
     [InlineData("Payments:Rails:Not A Rail:Disabled", "true")]
+    [InlineData("Payments:RateAdapter", "Bogus")]
+    [InlineData("Payments:FreeClaimsPerDay", "0")]
     public async Task Invalid_payment_settings_are_refused(string key, string value)
     {
         using var host = BuildHost("regtest", null, null, (key, value));

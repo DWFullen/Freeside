@@ -285,7 +285,7 @@ This resolves D6: the platform receives Lightning through Strike, so it doesn't 
 
 ## 5. Developer onboarding: automated curation
 
-The user's direction: self-serve, judged automatically against platform standards. Anything flagged goes to a human review queue. The content scope is decided (D5, §0.4). **The written standards document still needs drafting (D17).**
+The user's direction: self-serve, judged automatically against platform standards. Anything flagged goes to a human review queue. The content scope is decided (D5, §0.4). The published standards are [`docs/policies/content-standards.md`](../policies/content-standards.md) (D17, ADR 0007).
 
 | Stage | Automated checks | Escalate to a human when |
 |---|---|---|
@@ -382,6 +382,7 @@ The user's direction: self-serve, judged automatically against platform standard
 | D15 | Age checks: **self-attestation plus adult-share monitoring**; verified checks before nearing any state threshold |
 | D9 | Store name **Freeside**, parent company **Sprawl** (§1) |
 | D20 | BTCPay Server runs on the **operator's Start9 node**, not in Azure; no BTCPay VM (ADR 0013, 2026-09-30) |
+| D17 | Content standards written: a "works as described" quality bar, exclusions on legal grounds only, General / Mature / Adult classes with the launch holding queue, adult-share monitoring, and changes only by public notice plus an ADR ([`content-standards.md`](../policies/content-standards.md), ADR 0007, 2026-12-21) |
 | D21 | The app reaches BTCPay over a **Tor onion service**, through a Tor client sidecar; StartTunnel is the fallback if Tor is too slow, Cloudflare Tunnel is rejected. Signet BTCPay for dev and UAT runs on a machine the operator controls ([#132](https://github.com/DWFullen/Freeside/issues/132), ADR 0013, 2026-09-30) |
 
 ### 9.2 Open
@@ -392,7 +393,6 @@ The user's direction: self-serve, judged automatically against platform standard
 | D12 | ACH origination provider: tokenized linking, support for Strike accounts (instant verification or micro-deposits), terms that allow a crypto-adjacent business and, eventually, adult content, Nacha fraud-monitoring coverage | Claude to research | Phase 1 |
 | D18 | Register `freeside.games` and `freesidegames.com`, and choose the canonical host. It also becomes the permanent Lightning Login host (§3.3). Optional: a parent domain | User | Now |
 | D19 | Trademark clearance for FREESIDE and the parent name (classes 9, 35, 41, 42), with Fallout and SPRAWL as known associations; check social handles | Counsel + user | Before public use of the name |
-| D17 | Draft the published content standards: quality bar, excluded categories if any, mature and adult tagging, how the standards can change (public notice + ADR, P10) | User + Claude | Before onboarding opens |
 | D16 | Write `docs/instructions/payments.md`: signed payout config format, NIP-05 pinning (and what happens for developers without a domain), relay-published commitments, a developer-side monitoring tool, rail priority and circuit breaker | Claude | Phase 1 |
 
 ---

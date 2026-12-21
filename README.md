@@ -14,6 +14,7 @@ A DRM-free marketplace for games and other digital goods, paid in bitcoin. Buyer
 | [`AGENTS.md`](AGENTS.md) | Baseline engineering rules for Bitcoin-accepting digital-goods apps | 4 |
 | [`CLAUDE.md`](CLAUDE.md) | Loads `AGENTS.md` and `project.md` into every Claude Code session | — |
 | [`tools/claude-cloud/setup.sh`](tools/claude-cloud/setup.sh) | Reviewed copy of the claude.ai/code cloud environment setup script | — |
+| [`docs/policies/`](docs/policies/) | Published policies, such as the [content standards](docs/policies/content-standards.md) | — |
 | [`docs/plans/`](docs/plans/) | Phase plans and the list of placeholders still to be supplied | — |
 | `src/` | `Freeside.Core` (domain: money types, ledger entries; no infrastructure dependencies), `Freeside.Infrastructure` (EF Core on PostgreSQL, migrations), `Freeside.Web` (ASP.NET Core, Razor Pages), `Freeside.Worker` (background jobs) | — |
 | `tests/` | xUnit v3 test projects, one per `src/` project (`Freeside.Infrastructure.Tests` and `Freeside.Web.Tests` need Docker), plus `Freeside.Regtest.Tests` (needs the regtest stack) | — |

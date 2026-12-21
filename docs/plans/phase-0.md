@@ -358,7 +358,7 @@ No Azure resources for BTCPay ([ADR 0013](../adr/0013-btcpay-on-operator-start9-
 | D12 | Real ACH adapter, bank linking, mandate text, return webhooks |
 | D16 | Payout config signing, NIP-05 pinning, relay commitments, the P4 signature check at checkout |
 | D17 | Opening developer onboarding |
-| D18 | Passkey RP ID, Lightning Login host, email domain, Front Door domain, CORS origin |
+| D18 | **Resolved 2026-12-21: `freesidegames.com`** (ADR 0011). Still to wire up: Front Door domain and dev/UAT hosts (8c), R2 CORS origin (9), Lightning Login (Phase 2) |
 | Not yet raised as decisions | Rate source (Q10), receipt signing key type (Q11), manifest signing scheme, sanctions screening source, CSAM hash-matching vendor, IP geolocation provider, the DRM-free VM check (*Hypothesis*: needs a prototype) |
 
 ## Open questions
@@ -373,5 +373,5 @@ No Azure resources for BTCPay ([ADR 0013](../adr/0013-btcpay-on-operator-start9-
 | Q11 | [#15](https://github.com/DWFullen/Freeside/issues/15) | Azure Key Vault holds no Ed25519 keys (*Inferred*). Keep Ed25519 receipts with the key in app memory, or switch to ECDSA P-256 signed inside Key Vault | Phase 1 receipts |
 | Q12 | [#16](https://github.com/DWFullen/Freeside/issues/16) | Budget amounts per environment. *Default:* dev $150/month, uat $300/month | PR 8b |
 | Q13 | [#132](https://github.com/DWFullen/Freeside/issues/132) | **Resolved 2026-09-30: Tor onion service** through a Tor client sidecar; StartTunnel is the fallback if Tor latency hurts checkout; Cloudflare Tunnel rejected. Signet for dev and UAT runs on a machine the operator controls (ADR 0013) | PR 8c |
-| — | [#7](https://github.com/DWFullen/Freeside/issues/7) | *Recommendation:* the passkey RP ID is as permanent as the Lightning Login host. Add it to ADR 0011 when D18 is decided | D18 |
+| — | [#7](https://github.com/DWFullen/Freeside/issues/7) | **Resolved 2026-12-21:** ADR 0011 records `freesidegames.com` as the permanent passkey RP ID and Lightning Login host | D18 |
 | Visibility | [#9](https://github.com/DWFullen/Freeside/issues/9) | **Resolved 2026-09-29:** the repository is public again, so CodeQL, dependency review, secret scanning and environment required reviewers stay free (ADR 0012 unchanged) | PR 2 |

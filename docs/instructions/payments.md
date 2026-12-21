@@ -46,7 +46,7 @@ One JSON object. Every field is required; empty values are `""` or `[]`.
 ```json
 {
   "v": 1,
-  "host": "freeside.games",
+  "host": "freesidegames.com",
   "network": "mainnet",
   "developer": "dev_01J…",
   "seq": 4,
@@ -70,7 +70,7 @@ One JSON object. Every field is required; empty values are `""` or `[]`.
 | Field | Rule | Why |
 |---|---|---|
 | `v` | Schema version. Unknown versions are rejected | Fail closed (`AGENTS.md` invariant 15) |
-| `host` | Must equal the platform's canonical host (`PLACEHOLDER(domain)`, D18) | A config signed for another site, or a test site, can't be replayed here |
+| `host` | Must equal the platform's canonical host (`freesidegames.com`, D18) | A config signed for another site, or a test site, can't be replayed here |
 | `network` | Must equal the environment's `Bitcoin:Network` | `AGENTS.md` invariant 4. A signet config never works on mainnet |
 | `developer` | The platform's internal developer ID | A config can't be moved to another developer's storefront |
 | `seq` | Starts at 1; each accepted config is exactly the previous `seq` + 1 | Rollback detection (§3.5) |

@@ -10,8 +10,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Kestrel, for the hosts BTCPay delivers webhooks to. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="BTCPayServer.Client" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="NBitcoin" />
+    <ProjectReference Include="..\..\src\Freeside.Web\Freeside.Web.csproj" />
+    <ProjectReference Include="..\..\src\Freeside.Worker\Freeside.Worker.csproj" />
   </ItemGroup>
 
 </Project>

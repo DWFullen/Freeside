@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Scope | `project.md` §10, Phase 0: IaC (Azure + R2), CI/CD, regtest harness, auth (email + passkey), ledger schema, `IPaymentRail` |
-| Status | Approved 2026-09-27. PR 0 and PR 1 merged in #1 (2026-09-28), PR 2 in #131 (2026-09-29), PR 3 in #133 (2026-09-30), PR 4 in #134 (2026-09-30), PR 5 in #136 (2026-09-30). PR 6a in progress |
+| Status | Approved 2026-09-27. PR 0 and PR 1 merged in #1 (2026-09-28), PR 2 in #131 (2026-09-29), PR 3 in #133 (2026-09-30), PR 4 in #134 (2026-09-30), PR 5 in #136 (2026-09-30). PR 6a in #138 (2026-10-21), PR 6b in progress |
 | Related | [ADR 0012](../adr/0012-terraform-avm-state-backend.md), [ADR 0013](../adr/0013-btcpay-on-operator-start9-node.md), [`placeholders.md`](placeholders.md) |
 | Tracking | GitHub issues: [#22 Phase 0](https://github.com/DWFullen/Freeside/issues/22), [#2 Open decisions](https://github.com/DWFullen/Freeside/issues/2), [#23 ADRs](https://github.com/DWFullen/Freeside/issues/23), [#24 Phase 1](https://github.com/DWFullen/Freeside/issues/24). Each PR below has its own issue |
 
@@ -203,17 +203,47 @@ Split in two (R10). **PR 6a, payments domain** (`Freeside.Core.Payments`, `Frees
 - **Fakes:** `FakeStrikeRail` and `FakeFeeCollector` (`IFakeService`). They're chosen by `Payments:Strike:Adapter` and `Fees:Collector:Adapter`. `Fake` is allowed only on regtest; unset turns the rail or collector off; any other value fails startup until the real adapter exists. The launch profiles use `Fake`.
 - **Tests:** the §4.4 table; every (state × rail state × conditions) combination, undefined values included; an FsCheck property that a paid payment never becomes unpaid without review; the breaker, the selector (including the $10 boundary), the fakes, and registration on regtest and signet. Mutation checks: throwing on unmapped input, or dropping the backward-move review, fails them.
 
-**PR 6b, BTCPay rail:**
-- **BTCPay adapter:**
-  - Checks the HMAC over the raw body with a constant-time compare, and fails closed when no secret is configured.
-  - Persists to the inbox and acknowledges. The worker re-fetches the invoice before every transition; transitions are idempotent on `(invoiceId, targetState)`.
-  - Optional SOCKS5 proxy (`Btcpay:SocksProxy`) for the Tor sidecar (ADR 0013). Outside regtest, `http://` is accepted only for a `.onion` host. The base URL is never logged.
-- **Startup network check:** preview address prefixes are compared with `Bitcoin:Network`. A mismatch refuses to start. An unreachable or unconfigured BTCPay (its placeholders not yet set, ADR 0013) only opens the rail's breaker.
+**PR 6b, BTCPay rail** (`Freeside.Infrastructure.Payments`, Web endpoint):
+- **Settings** (`Btcpay`):
+  - `BaseUrl`, `ApiKey`, `SocksProxy` and `Stores[]` (store ID and webhook secret). The first two and the secret are placeholders.
+  - Outside regtest: https only, or http to a `.onion` host, which also needs the SOCKS proxy.
+  - Secrets need at least 16 characters. No message ever includes the base URL.
+  - Without a base URL the rail is registered but held off, and the host starts (P8).
+- **HTTP:** a named client through the SOCKS5 proxy, with .NET's request logging removed, because it would write the onion URL. Network errors are logged and rethrown without their messages, which can name the host. A test checks no log line or exception contains it.
+- **`BtcpayOnchainRail`** (the official `BTCPayServer.Client` 2.4.4, the newest on NuGet; the regtest suite proves it against the node's BTCPay 2.5.1):
+  - **Invoices:** priced in BTC from locked sats, `MediumSpeed`, on-chain only, with the order and correlation IDs in the metadata.
+  - **Address check:** each address is checked with NBitcoin against `Bitcoin:Network`. A mismatch holds the rail and fails the request.
+  - **Re-fetch:** reads the invoice and checks its store. A speed policy that isn't MediumSpeed or slower, or is unknown, is a settlement-policy violation.
+  - **Cancel:** marks the invoice invalid.
+  - **Breaker:** errors feed it, and a refused API key opens it at once.
+- **API key permissions:** the key needs only create and view invoices, manage invoice status (BTCPay 2.4.5+, for cancel) and view store settings; not modify invoices, which also edits and archives them (*Observed* on 2.5.1: with this set, cancel works and edit and archive get 403). The regtest tests use exactly that set.
+- **Persistence:** `rail_invoices` holds state, review flag, over-payment and cancel request, with no buyer data. The app role has `SELECT, INSERT, UPDATE`.
+- **`PaymentService`:** create, refresh and cancel. A refresh re-fetches the invoice, locks the row (`FOR UPDATE`), runs `PaymentStateMachine`, and writes the row and a ledger entry in one transaction, idempotent on `payment:<rail>:<invoice>:<target>`. A repeated move (`Settled` → `Invalid` → `Settled`) rolls back and stays in review.
+- **Webhooks:** `POST /webhooks/btcpay/{storeId}` in Web.
+  - **Checks:** a size limit (1 MB), then the store's secret. An unknown store or a bad signature gets 401: HMAC-SHA256 over the raw bytes, compared in constant time. The body's store must match the route.
+  - **Storage:** invoice events go to the inbox, deduplicated on `originalDeliveryId`, and get 200 whether new or a duplicate. Other events get 200 and aren't stored. A database error gives 500, so BTCPay retries.
+  - **Processing:** the Worker's `BtcpayInboxHandler` reads only the store and invoice IDs, then refreshes.
+- **Startup network check:** health is synchronized; no store settles at 0-conf; and each store's newest invoice pays to an address on `Bitcoin:Network`.
+  - A mismatch refuses to start, or stops the app if found later.
+  - Unreachable or unverifiable holds the rail and keeps probing (P8).
+  - It doesn't use BTCPay's address preview, which needs `CanModifyStoreSettings` (ADR 0013, amended).
+- **Regtest stack:**
+  - A `socks-proxy` (3proxy 1.0.0, pinned by digest) stands in for the Tor sidecar. It allows only BTCPay's port.
+  - BTCPay gets `host.docker.internal`, to reach test hosts, and lets only that name through its private-address block (`BTCPAY_SSRFEXCEPTIONS`, 2.4.5+).
+- **Fixtures:** webhooks captured from BTCPay 2.5.1 (paid in two parts, then confirmed and redelivered; marked invalid; partly paid then expired), recorded by `make regtest-capture-fixtures` (`tests/Fixtures/README.md`).
 - **Tests:**
-  - Contract tests per `AGENTS.md` §7.2: valid, bad signature, missing secret, replay, out of order, backward transition, tampered body.
-  - A regtest end-to-end test with a real webhook.
-  - The proxy path, through a local SOCKS5 proxy added to the regtest stack. The real onion hop needs the Tor network, which CI and the session can't reach; the PR 8d connection check covers it.
-- **Invariants:** 2, 3, 4, 6, 9, 15; P8.
+  - **Contract** (every fixture, through the real endpoint): tampered body, wrong or missing signature, unknown store, replay, redelivery, store mismatch, non-invoice event, oversize, inbox failure.
+  - **Signatures:** every fixture verifies; a changed byte, a wrong secret or an empty-key signature doesn't.
+  - **Rail:** mapping and errors, against a stub with BTCPay's shapes.
+  - **Network check:** each outcome.
+  - **`PaymentService` against Postgres:** the paid path, backward moves, re-settle, settlement policy, over-payment, 8 concurrent refreshes giving one entry, our cancel, unknown invoices, the inbox handler on a captured webhook, privileges.
+  - **Regtest** (BTCPay 2.5.1): a real webhook through Web on Kestrel, the inbox and the Worker to `Paid`, with BTCPay's private-address block on; a real cancel with the minimal API key; the rail through the SOCKS proxy, and its failure without it.
+  - **Mutation checks:**
+    - removing the signature check fails 5 contract tests;
+    - restoring .NET's HTTP logging fails the leak test;
+    - attaching the network error to the thrown exception fails it too.
+- **Follow-ups:** reconciliation of missed webhooks ([#139](https://github.com/DWFullen/Freeside/issues/139)); webhook secrets for developer stores ([#140](https://github.com/DWFullen/Freeside/issues/140)); shared breaker state ([#137](https://github.com/DWFullen/Freeside/issues/137)).
+- **Invariants:** 2, 3, 4, 6, 7, 9, 15; P8.
 
 ### PR 7: Auth
 - **Identity:** ASP.NET Core Identity on .NET 10, which has built-in passkeys (`MakePasskeyCreationOptionsAsync`, `PasskeySignInAsync`, …). No extra library. Our own Razor Pages under `/account` and a self-hosted `passkeys.js`.

@@ -1,0 +1,14 @@
+{
+  "deliveryId": "Lhd1hoFomi9zbCoQrkbq6y",
+  "webhookId": "Q446dpcv7YCm9VcwTRsdr1",
+  "originalDeliveryId": "Lhd1hoFomi9zbCoQrkbq6y",
+  "isRedelivery": false,
+  "type": "InvoiceCreated",
+  "timestamp": 1797873458,
+  "storeId": "8tey1pkxQoeLdaVs1o7eu6kW5xsaMuPUbArs9BfEChkv",
+  "invoiceId": "CyANKnrSmSLkkMAx5kJQ6B",
+  "metadata": {
+    "orderId": "fixture-order",
+    "freesideCorrelationId": "fixture-correlation"
+  }
+}

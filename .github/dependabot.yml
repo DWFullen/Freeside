@@ -16,6 +16,10 @@ updates:
     groups:
       nuget-minor-and-patch:
         update-types: [minor, patch]
+    # The Greenfield client matches the BTCPay Server on the Start9 node
+    # (ADR 0013), so it moves with the regtest images, by hand.
+    ignore:
+      - dependency-name: "BTCPayServer.Client"
 
   - package-ecosystem: github-actions
     directory: "/"

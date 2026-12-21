@@ -5,4 +5,9 @@
     <ProjectReference Include="..\..\src\Freeside.Web\Freeside.Web.csproj" />
   </ItemGroup>
 
+  <!-- Captured BTCPay webhooks (tests/Fixtures/README.md). -->
+  <ItemGroup>
+    <None Include="..\Fixtures\**\*" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

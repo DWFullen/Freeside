@@ -17,7 +17,7 @@
   - Backups leave out NBXplorer's state. A restore is followed by a chain rescan.
   - It exposes one interface: the web UI and Greenfield API on port 23000. NBXplorer and Postgres stay private to the service.
 - What changed upstream between BTCPay 2.4.4 and 2.5.1 that this design relies on (*Documented*, BTCPay `Changelog.md` at `v2.5.1`):
-  - **2.4.5:** webhooks to private-network addresses are blocked unless listed in `ssrfexceptions`. Marking an invoice settled or invalid needs the new `btcpay.store.canmanageinvoicestatus` permission.
+  - **2.4.5:** webhooks to private-network addresses are blocked unless listed in `ssrfexceptions`. A new `btcpay.store.canmanageinvoicestatus` permission marks invoices settled or invalid and nothing else, so the app's key can cancel invoices without `canmodifyinvoices` (*Observed* on 2.5.1; `canmodifyinvoices` still includes it).
   - **2.5.0:** on-chain invoices never settle with zero confirmations, whatever the store's speed policy. API keys can expire, and can be limited to request paths and HTTP methods. An opt-in `disableui` mode turns off the account and admin pages while the API and payment flows keep working.
 - StartOS reaches the outside through Tor (a separate service), clearnet via the home router, or a StartTunnel WireGuard gateway on a VPS (*Documented*, StartOS docs). #132 compared Tor, Cloudflare Tunnel and StartTunnel; the operator chose Tor (see Connection).
 - `AGENTS.md` §6.3 already names owned hardware as the alternative when physical custody matters, and a processor that can move within hours as the answer to single-provider risk.
@@ -29,7 +29,12 @@
 3. **Dev and UAT (signet)** use a separate signet BTCPay (`btcpayserver-docker`) on a machine the operator controls (placeholder `btcpay-signet-host`; option A in #132). Until it exists, dev and UAT run with the BTCPay rail off.
 4. **Local and CI** use the regtest stack in `tools/regtest/compose.yml`. Its BTCPay, NBXplorer, BTCPay Postgres and Bitcoin Core versions **match the Start9 packages**, and are re-pinned by hand when the node's package is updated. Dependabot doesn't bump them.
 5. **Placeholders** until the node is set up: `btcpay-base-url` (the onion URL), `btcpay-api-key`, `btcpay-webhook-secret`, `btcpay-mainnet-xpub` and `btcpay-signet-host` ([`placeholders.md`](../plans/placeholders.md)). A missing or unreachable BTCPay opens the rail's circuit breaker. It never falls back to a fake, and it never stops the app (P8).
-6. **Checks instead of IaC.** The app's startup check compares preview address prefixes with `Bitcoin:Network`, and refuses to start on a mismatch (invariant 4, PR 6). A read-only connection check verifies the node (PR 8d):
+6. **Checks instead of IaC.** The app's startup check compares address prefixes with `Bitcoin:Network`, and refuses to start on a mismatch (invariant 4, PR 6).
+   - It reads the address of each store's newest invoice.
+   - Every new invoice's address is checked too, before anyone sees it.
+   - *Amended 2026-10-01 (PR 6b):* the check doesn't use BTCPay's address preview. The preview needs `CanModifyStoreSettings` (*Observed*: HTTP 403 with only `CanViewStoreSettings`). That permission also changes a store's xpub, so the app's key must never hold it (`project.md` P4; `AGENTS.md` §4.6).
+
+   A read-only connection check verifies the node (PR 8d):
    - health reports synchronized;
    - the BTCPay version matches the regtest pin;
    - the network matches;
@@ -43,7 +48,7 @@
 | Node side | Install the StartOS **Tor** service and add an onion service to BTCPay's `main` interface, as plain HTTP. StartOS recommends HTTP over onion: Tor already encrypts end to end, and the onion address authenticates the server (*Documented*, StartOS docs). The signet host (`btcpayserver-docker`) publishes BTCPay as an onion by default, so every environment uses the same path |
 | App side | A **Tor client sidecar** in `web` and `worker` exposes SOCKS5 on `127.0.0.1:9050`. The BTCPay adapter's `HttpClient` goes through `Btcpay:SocksProxy`; .NET 10 hands the `.onion` hostname to the proxy for Tor to resolve (*Observed*, tested against a stub SOCKS5 server). Outside regtest, `http://` is accepted only for a `.onion` host |
 | Access control | StartOS documents no onion client authorization, so anyone who learns the address can reach BTCPay's login page. The onion URL (`btcpay-base-url`) is therefore treated as a secret: kept in Key Vault and never logged. Behind it: an API key with minimal permissions (`AGENTS.md` §4.6), and 2FA or passkeys on BTCPay accounts. Optional once the node is set up: BTCPay's `disableui` mode (2.5.0+) removes the login page entirely, and the app's key can be limited to the paths it calls and given an expiry (runbook, PR 8d) |
-| Webhooks (BTCPay → app) | BTCPay 2.4.4 uses its SOCKS proxy only for `.onion` URLs (*Observed*, `WebhookSender.GetClient`), so webhooks to the app's Front Door URL leave over clearnet from the operator's home IP. **Accepted for now.** Optional mitigation: a StartOS outbound gateway for BTCPay. Reconciliation polling (`AGENTS.md` §4.6) covers missed webhooks either way |
+| Webhooks (BTCPay → app) | BTCPay uses its SOCKS proxy only for `.onion` URLs (*Observed* in 2.4.4 and 2.5.1, `WebhookSender.GetClient`), so webhooks to the app's Front Door URL leave over clearnet from the operator's home IP. **Accepted for now.** Optional mitigation: a StartOS outbound gateway for BTCPay. Reconciliation polling (`AGENTS.md` §4.6) covers missed webhooks either way |
 | Latency | Tor adds seconds per request. The connection check (PR 8d) reports round-trip times, and the rail's breaker and reconciliation tolerate failed circuits |
 | Sidecar image | Built by us (PR 10) from the Tor Project's Debian package on a base image pinned by digest, and scanned like the app images. No official Tor client container was found (*Inferred*; confirm in PR 10) |
 | Rejected | **Cloudflare Tunnel:** Cloudflare terminates TLS at its edge, so it would see the API key and every developer's xpub (invariant 8), and it adds an intermediary to the payment path (`project.md` §0.3). **StartTunnel:** end-to-end TLS and fast, but it adds a VPS to run and a public login page. It is the fallback if Tor latency hurts checkout |

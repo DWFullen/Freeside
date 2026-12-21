@@ -1,0 +1,24 @@
+{
+  "afterExpiration": false,
+  "paymentMethodId": "BTC-CHAIN",
+  "payment": {
+    "id": "240ded531df8c5a767e916ed73f465e3c90121f6e797fca063ae51c77136e0b3-1",
+    "receivedDate": 1797873459,
+    "value": "0.0001",
+    "fee": "0",
+    "status": "Processing",
+    "destination": "bcrt1q2xd7gmwuncjqy5mc926jh8p9lyp58pq866pnmm"
+  },
+  "deliveryId": "5AUkqJaKhCgz4zhjPk5AZi",
+  "webhookId": "Q446dpcv7YCm9VcwTRsdr1",
+  "originalDeliveryId": "5AUkqJaKhCgz4zhjPk5AZi",
+  "isRedelivery": false,
+  "type": "InvoiceReceivedPayment",
+  "timestamp": 1797873459,
+  "storeId": "8tey1pkxQoeLdaVs1o7eu6kW5xsaMuPUbArs9BfEChkv",
+  "invoiceId": "9JxiKhsuXTPN85X2sLz3sC",
+  "metadata": {
+    "orderId": "fixture-order",
+    "freesideCorrelationId": "fixture-correlation"
+  }
+}

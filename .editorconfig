@@ -59,3 +59,8 @@ generated_code = true
 [tests/**.cs]
 # Test names read as sentences (Host_refuses_to_start_when_...).
 dotnet_diagnostic.CA1707.severity = none
+
+# Captured webhooks (tests/Fixtures/README.md): signed byte for byte.
+[tests/Fixtures/**]
+insert_final_newline = false
+trim_trailing_whitespace = false

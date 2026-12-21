@@ -1,15 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Infrastructure behind Core's interfaces: EF Core on PostgreSQL for now.
+  <!-- Infrastructure behind Core's interfaces: EF Core on PostgreSQL, and the BTCPay rail.
        Migrations live here and are applied by `dotnet ef` or a migration
        bundle, never at app startup (docs/plans/phase-0.md, PR 4). -->
   <ItemGroup>
     <PackageReference Include="Azure.Identity" />
+    <!-- The BTCPay rail: the official Greenfield client, and NBitcoin to check addresses. -->
+    <PackageReference Include="BTCPayServer.Client" />
     <PackageReference Include="EFCore.NamingConventions" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <!-- Direct, so projects referencing this one get 10.0.12 and not the provider's minimum. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="NBitcoin" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <ProjectReference Include="..\Freeside.Core\Freeside.Core.csproj" />
   </ItemGroup>

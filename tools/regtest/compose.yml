@@ -17,7 +17,8 @@
 #   images, and its own build of the same Bitcoin Core release. Re-pin these four by hand when the node's
 #   package is updated; Dependabot leaves them alone.
 # - The app's Postgres matches the newest major Azure Database for PostgreSQL
-#   Flexible Server offers as GA (#13). Dependabot updates it and Mailpit.
+#   Flexible Server offers as GA (#13). Dependabot updates it, the SOCKS
+#   proxy and Mailpit.
 
 name: freeside-regtest
 
@@ -95,8 +96,15 @@ services:
       BTCPAY_BTCEXPLORERURL: http://nbxplorer:32838/
       BTCPAY_POSTGRES: User ID=postgres;Host=btcpay-postgres;Port=5432;Application Name=btcpayserver;Database=btcpayserver
       BTCPAY_EXPLORERPOSTGRES: User ID=postgres;Host=btcpay-postgres;Port=5432;Application Name=btcpayserver;Database=nbxplorer
+      # BTCPay 2.4.5+ blocks webhooks to private addresses. The regtest tests'
+      # hosts listen on the docker host, reached as host.docker.internal; this
+      # lets only that name through. Production webhooks go to a public URL.
+      BTCPAY_SSRFEXCEPTIONS: host.docker.internal
     ports:
       - "127.0.0.1:49392:49392"
+    # Lets BTCPay deliver webhooks to a test host listening on the docker host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - nbxplorer
     volumes:
@@ -123,6 +131,18 @@ services:
       # then applies the migrations.
       - ../../src/Freeside.Infrastructure/Database/bootstrap-roles.sql:/docker-entrypoint-initdb.d/10-bootstrap-roles.sql:ro
       - ./app-postgres-logins.sql:/docker-entrypoint-initdb.d/20-logins.sql:ro
+
+  # Stands in for the Tor client sidecar (ADR 0013): the proxy-path test
+  # reaches BTCPay as http://btcpay:49392 through it, which only works if the
+  # proxy does the DNS, as Tor does for .onion addresses. Config: socks-proxy.cfg.
+  socks-proxy:
+    image: 3proxy/3proxy:1.0.0@sha256:b7098c1b2e92078575d2f0baec9ba8a77b53e984c02dcec63019f5586264124a
+    volumes:
+      - ./socks-proxy.cfg:/etc/3proxy/3proxy.cfg:ro
+    ports:
+      - "127.0.0.1:1080:1080"
+    depends_on:
+      - btcpay
 
   # SMTP sink for IEmailSender (PR 7). UI at http://127.0.0.1:8025.
   mailpit:

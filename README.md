@@ -148,6 +148,10 @@ Buyers pay developers directly (`project.md` §4.2, P1). The code in [`src/Frees
        ```
 
     3. Run the Web host with `--urls http://0.0.0.0:5080`, so BTCPay's container can reach it. The regtest tests do all of this themselves.
+- **Developer on-chain payout keys** (#83, [`src/Freeside.Infrastructure/Payouts`](src/Freeside.Infrastructure/Payouts)). A developer pastes an account xpub, zpub or descriptor at `/developer/payouts/onchain`.
+  - `OnchainPayoutKey` accepts only native SegWit (`wpkh`, zpub) and Taproot (`tr`) single-key wallets, on the receive chain `/0/*` (or `/<0;1>/*`). It refuses single addresses (P6), private keys and seed words (without repeating them), keys for the other network (invariant 4), and other script types. It shows the first 10 receive addresses to check against the wallet.
+  - Submitting queues a job; the **worker** creates a watch-only, on-chain-only BTCPay store for the key with `Btcpay:ProvisioningApiKey`, and records it in `onchain_payout_stores` (insert-only, key encrypted with Data Protection) only after BTCPay's own address preview matches. A store's key is set once; a new key gets a new store (ADR 0013, amended).
+  - The provisioning key holds only `btcpay.store.canmodifystoresettings`, belongs to the same BTCPay user as `Btcpay:ApiKey`, and is set on the worker only: the Web host refuses to start with it. The two hosts share user secrets, so locally pass it to the Worker alone as the environment variable `Btcpay__ProvisioningApiKey`.
 - **Placeholders:** until there are Strike and ACH accounts, `Payments:Strike:Adapter=Fake` and `Fees:Collector:Adapter=Fake` select in-memory fakes. The launch profiles set both. Fakes are refused on any network but regtest; leave the settings unset to turn the rail or fee collection off.
 
 ### Regtest stack

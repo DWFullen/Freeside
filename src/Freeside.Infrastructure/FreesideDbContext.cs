@@ -4,6 +4,7 @@ using Freeside.Core.Orders;
 using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Payments;
+using Freeside.Infrastructure.Payouts;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -49,6 +50,8 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
     internal DbSet<RailInvoiceRecord> RailInvoices => Set<RailInvoiceRecord>();
 
     internal DbSet<LoginLinkRecord> LoginLinks => Set<LoginLinkRecord>();
+
+    internal DbSet<OnchainPayoutStore> OnchainPayoutStores => Set<OnchainPayoutStore>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

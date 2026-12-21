@@ -18,4 +18,16 @@ internal sealed class BtcpayClientFactory(IHttpClientFactory httpClients, IOptio
 
         return new BTCPayServerClient(new Uri(settings.BaseUrl!), settings.ApiKey, httpClients.CreateClient(HttpClientName));
     }
+
+    /// <summary>A client with the store-provisioning key (worker only, #83).</summary>
+    public BTCPayServerClient CreateProvisioning()
+    {
+        var settings = options.CurrentValue;
+        if (!settings.IsConfigured || string.IsNullOrWhiteSpace(settings.ProvisioningApiKey))
+        {
+            throw new InvalidOperationException("Store provisioning isn't configured (Btcpay:BaseUrl, Btcpay:ProvisioningApiKey).");
+        }
+
+        return new BTCPayServerClient(new Uri(settings.BaseUrl!), settings.ProvisioningApiKey, httpClients.CreateClient(HttpClientName));
+    }
 }

@@ -33,6 +33,11 @@
    - It reads the address of each store's newest invoice.
    - Every new invoice's address is checked too, before anyone sees it.
    - *Amended 2026-10-01 (PR 6b):* the check doesn't use BTCPay's address preview. The preview needs `CanModifyStoreSettings` (*Observed*: HTTP 403 with only `CanViewStoreSettings`). That permission also changes a store's xpub, so the app's key must never hold it (`project.md` P4; `AGENTS.md` §4.6).
+   - *Amended 2026-12-21 (#83):* developers' stores are created by the **worker** with a second key, `btcpay-provisioning-key`, holding only `CanModifyStoreSettings`. Creating a store and setting its xpub needs that permission; no narrower one exists. To keep the risk small:
+     - only the worker holds it; the web host, which faces the internet, refuses to start with it set;
+     - a store's key is set once, right after the store is created. A new payout key gets a new store, so the code never rewrites an existing store's xpub;
+     - before a store is recorded, BTCPay's own address preview must equal the addresses Freeside derives from the developer's key, the stored key must match, and the store must be watch-only, on-chain only and not `HighSpeed`. A mismatch is logged as critical and left for ops (`payments.md` §1, attacker B);
+     - the rail key and the provisioning key belong to the same BTCPay user, so the rail key, unscoped, can invoice the new stores.
 
    A read-only connection check verifies the node (PR 8d):
    - health reports synchronized;

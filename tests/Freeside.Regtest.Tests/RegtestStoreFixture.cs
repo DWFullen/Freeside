@@ -21,7 +21,7 @@ public sealed class RegtestStoreFixture : IAsyncLifetime
     private static readonly TimeSpan _statusTimeout = TimeSpan.FromSeconds(60);
 
     private static readonly SemaphoreSlim _keysLock = new(1, 1);
-    private static (string Setup, string Rail)? _keys;
+    private static (string Setup, string Rail, string Provisioning)? _keys;
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
@@ -47,14 +47,21 @@ public sealed class RegtestStoreFixture : IAsyncLifetime
     /// </summary>
     public string RailApiKey { get; private set; } = null!;
 
+    /// <summary>
+    /// A key with only <c>CanModifyStoreSettings</c>, as the worker's store provisioning uses
+    /// (#83, <c>Btcpay:ProvisioningApiKey</c>).
+    /// </summary>
+    public string ProvisioningApiKey { get; private set; } = null!;
+
     public async ValueTask InitializeAsync()
     {
         var ct = TestContext.Current.CancellationToken;
 
         await EnsureStackIsOnRegtestAsync(ct);
 
-        var (setupKey, railKey) = await ApiKeysAsync(_http, ct);
+        var (setupKey, railKey, provisioningKey) = await ApiKeysAsync(_http, ct);
         RailApiKey = railKey;
+        ProvisioningApiKey = provisioningKey;
 
         Btcpay = new BTCPayServerClient(RegtestStack.BtcpayUrl, setupKey, _http);
 
@@ -152,7 +159,7 @@ public sealed class RegtestStoreFixture : IAsyncLifetime
     /// Creates the API keys once per test run and shares them between fixtures: BTCPay rate-limits
     /// basic authentication, which is only needed to create them.
     /// </summary>
-    private static async Task<(string Setup, string Rail)> ApiKeysAsync(HttpClient http, CancellationToken ct)
+    private static async Task<(string Setup, string Rail, string Provisioning)> ApiKeysAsync(HttpClient http, CancellationToken ct)
     {
         await _keysLock.WaitAsync(ct);
         try
@@ -165,7 +172,7 @@ public sealed class RegtestStoreFixture : IAsyncLifetime
         }
     }
 
-    private static async Task<(string Setup, string Rail)> CreateApiKeysAsync(HttpClient http, CancellationToken ct)
+    private static async Task<(string Setup, string Rail, string Provisioning)> CreateApiKeysAsync(HttpClient http, CancellationToken ct)
     {
         // The first user becomes the server admin. On a stack reused from an earlier run it
         // already exists, and BTCPay refuses anonymous sign-ups.
@@ -222,7 +229,14 @@ public sealed class RegtestStoreFixture : IAsyncLifetime
                     ],
                 },
                 ct);
-            return (setup.ApiKey, rail.ApiKey);
+            var provisioning = await basicAuth.CreateAPIKey(
+                new CreateApiKeyRequest
+                {
+                    Label = "freeside-regtest-provisioning",
+                    Permissions = [Permission.Create(Policies.CanModifyStoreSettings)],
+                },
+                ct);
+            return (setup.ApiKey, rail.ApiKey, provisioning.ApiKey);
         }
         catch (GreenfieldAPIException ex) when (ex.HttpCode == (int)HttpStatusCode.Unauthorized)
         {

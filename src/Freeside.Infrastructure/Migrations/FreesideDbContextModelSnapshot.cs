@@ -1239,6 +1239,78 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Payouts.OnchainPayoutStore", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BtcpayStoreId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("btcpay_store_id");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DescriptorProtected")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("descriptor_protected");
+
+                    b.Property<string>("DescriptorSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("descriptor_sha256")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<string>("Network")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("network");
+
+                    b.Property<string>("ScriptType")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("script_type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_onchain_payout_stores");
+
+                    b.HasIndex("BtcpayStoreId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_onchain_payout_stores_btcpay_store_id");
+
+                    b.HasIndex("DeveloperId", "DescriptorSha256")
+                        .IsUnique()
+                        .HasDatabaseName("ux_onchain_payout_stores_developer_key");
+
+                    b.ToTable("onchain_payout_stores", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_onchain_payout_stores_network", "network IN ('Regtest', 'Signet', 'Testnet4', 'Mainnet')");
+
+                            t.HasCheckConstraint("ck_onchain_payout_stores_script_type", "script_type IN ('P2wpkh', 'P2tr')");
+
+                            t.HasCheckConstraint("ck_onchain_payout_stores_sha256", "descriptor_sha256 ~ '^[0-9a-f]{64}$'");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
                 {
                     b.Property<int>("Id")
@@ -1466,6 +1538,16 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_receipts_orders_order_id");
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Payouts.OnchainPayoutStore", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_onchain_payout_stores_developers_developer_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

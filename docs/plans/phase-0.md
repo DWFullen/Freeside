@@ -117,7 +117,7 @@ Every PR builds and passes its tests on its own. PRs land in order unless the de
 
 ### PR 3: Regtest harness
 - **Compose file:** `tools/regtest/compose.yml` with every image pinned by tag and digest: bitcoind (`btcpayserver/bitcoin`), NBXplorer, BTCPay Server, Postgres for BTCPay, Postgres for the app, Mailpit. Ports bind to 127.0.0.1 only.
-  - **Versions:** the BTCPay stack matches the operator's Start9 node (ADR 0013): the StartOS BTCPay package at `21ce7266` (BTCPay 2.4.4, NBXplorer 2.6.13, `btcpayserver/postgres` 18.6) and Bitcoin Core 31.1. It is re-pinned by hand when the node's package is updated; Dependabot ignores those images. The app's Postgres is 18 ([#13](https://github.com/DWFullen/Freeside/issues/13)).
+  - **Versions:** the BTCPay stack matches the operator's Start9 node (ADR 0013): the StartOS BTCPay package, now at `940662d6` (BTCPay 2.5.1, NBXplorer 2.6.27, `btcpayserver/postgres` 18.7), and Bitcoin Core 32.1. First pinned at `21ce7266` (BTCPay 2.4.4) and Bitcoin Core 31.1; re-pinned in PR 6b. It is re-pinned by hand when the node's package is updated; Dependabot ignores those images. The app's Postgres is 18 ([#13](https://github.com/DWFullen/Freeside/issues/13)).
   - NBXplorer's own regtest warm-up mining is off; `up.sh` mines the first 101 blocks, so the chain doesn't depend on which of the two runs first.
 - **Commands:** `make regtest-up`, `make regtest-down` and `make regtest-test`. `tools/regtest/wait.sh` waits for BTCPay's `/api/v1/health` to report `synchronized`.
 - **Smoke test** (`Category=Regtest`):

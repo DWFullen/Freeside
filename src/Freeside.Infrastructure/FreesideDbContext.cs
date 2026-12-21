@@ -1,3 +1,4 @@
+using Freeside.Core.Catalog;
 using Freeside.Core.Ledger;
 using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Messaging;
@@ -21,6 +22,14 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
 
     /// <summary>Data Protection's key ring, shared by Web and Worker (encrypted with a Key Vault key outside regtest).</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    public DbSet<Developer> Developers => Set<Developer>();
+
+    public DbSet<Storefront> Storefronts => Set<Storefront>();
+
+    public DbSet<Title> Titles => Set<Title>();
+
+    public DbSet<Build> Builds => Set<Build>();
 
     internal DbSet<JobRecord> Jobs => Set<JobRecord>();
 

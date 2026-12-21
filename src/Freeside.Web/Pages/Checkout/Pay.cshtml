@@ -1,0 +1,60 @@
+@page "/checkout/pay"
+@model Freeside.Web.Pages.Checkout.PayModel
+@using Freeside.Core.Monetary
+@using Freeside.Core.Orders
+@using Freeside.Core.Payments
+@{
+    var view = Model.View!;
+    ViewData["Title"] = $"Pay for {view.TitleName}";
+    var sats = view.Amount.ToSats(RoundingRule.Up);
+}
+<h1>Pay for @view.TitleName</h1>
+<p>by @view.DeveloperName · <strong>@view.Usd</strong> = <strong>@PaymentUri.Btc(sats) BTC</strong> (@sats.Value.ToString("N0") sats)</p>
+
+@if (Model.ClaimToken is not null)
+{
+  <section data-testid="claim-token">
+    <h2>Save your claim code</h2>
+    <p>You're not signed in, so this code is your proof of purchase. Keep it somewhere safe: it's shown only once.</p>
+    <p><code>@Model.ClaimToken</code></p>
+  </section>
+}
+
+<p role="status" id="checkout-status" data-testid="status" data-state="@view.State" data-status-url="/checkout/status">@PayModel.Describe(view.State, view.NeedsReview)</p>
+
+@if (view.State.IsPaid())
+{
+  <p><a href="/library">Go to your library</a></p>
+}
+else if (Model.Qr is not null)
+{
+  <figure>
+    @Html.Raw(Model.Qr)
+    <figcaption>Scan with any bitcoin wallet. @(view.OnChain is not null && view.Lightning is not null ? "Lightning and on-chain both work." : view.Lightning is not null ? "Lightning only." : "On-chain only.")</figcaption>
+  </figure>
+  <p><a href="@view.PaymentUri" data-testid="wallet-link">Open in your wallet</a></p>
+  @if (view.Lightning is not null)
+  {
+    <p><button type="button" id="webln-pay" data-invoice="@view.Lightning.Destination" hidden>Pay with your browser wallet</button></p>
+  }
+  @if (view.ExpiresAt is { } expires)
+  {
+    <p>Time left: <span id="checkout-expiry" data-expires-at="@expires.ToString("O")">@(Math.Max(0, (int)(expires - DateTimeOffset.UtcNow).TotalMinutes)) min</span></p>
+  }
+  <details>
+    <summary>Pay by copying instead</summary>
+    @if (view.OnChain is not null)
+    {
+      <p>Bitcoin address: <code data-testid="address">@view.OnChain.Destination</code><br>Amount: <code>@PaymentUri.Btc(view.OnChain.Amount.ToSats(RoundingRule.Up))</code> BTC</p>
+    }
+    @if (view.Lightning is not null)
+    {
+      <p>Lightning invoice: <code class="wrap" data-testid="invoice">@view.Lightning.Destination</code></p>
+    }
+  </details>
+  <noscript><p>Reload this page to see whether your payment arrived.</p></noscript>
+}
+
+@section Scripts {
+  <script src="/js/checkout.js"></script>
+}

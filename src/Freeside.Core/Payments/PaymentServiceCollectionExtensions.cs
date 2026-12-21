@@ -34,6 +34,11 @@ public static class PaymentServiceCollectionExtensions
             services.AddFake<IPaymentRail, FakeStrikeRail>();
         }
 
+        if (configuration[$"{PaymentOptions.SectionName}:RateAdapter"] == StrikeOptions.FakeAdapter)
+        {
+            services.AddFake<IRateSource, FakeRateSource>();
+        }
+
         return services;
     }
 

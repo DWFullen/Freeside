@@ -55,6 +55,13 @@ public sealed class AuthWebFactory : WebApplicationFactory<Program>
             builder.UseEnvironment(_environment);
         }
 
+        // UseSetting makes the values visible while Program registers services (for example the
+        // fakes chosen by Payments:*Adapter); the in-memory source keeps them for everything else.
+        foreach (var (key, value) in _settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
         builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(_settings));
         if (Clock is { } clock)
         {

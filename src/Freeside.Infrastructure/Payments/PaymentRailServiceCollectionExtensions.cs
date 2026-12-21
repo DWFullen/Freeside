@@ -1,3 +1,4 @@
+using Freeside.Core.Fakes;
 using System.Net;
 using Freeside.Core.Messaging;
 using Freeside.Core.Payments;
@@ -98,6 +99,24 @@ public static class PaymentRailServiceCollectionExtensions
         services.AddOptions<BtcpayOptions>().Validate(
             options => string.IsNullOrEmpty(options.ProvisioningApiKey),
             "Btcpay:ProvisioningApiKey must not be set on the web host: only the worker creates stores (project.md P4).");
+        return services;
+    }
+
+    /// <summary>
+    /// Checkout (#91): <see cref="Checkout.CheckoutService"/>, and on regtest the unsigned payout
+    /// plans when <c>Payments:PayoutPlanAdapter</c> is <c>Fake</c>. Requires
+    /// <see cref="AddFreesidePaymentRails"/>.
+    /// </summary>
+    public static IServiceCollection AddFreesideCheckout(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.TryAddScoped<Checkout.CheckoutService>();
+        if (configuration[$"{PaymentOptions.SectionName}:PayoutPlanAdapter"] == StrikeOptions.FakeAdapter)
+        {
+            services.AddFake<IPayoutPlanSource, Checkout.UnsignedPayoutPlans>();
+        }
+
         return services;
     }
 

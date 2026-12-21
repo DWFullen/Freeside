@@ -26,6 +26,15 @@ internal sealed class RailInvoiceRecord
 
     public MilliSats Amount { get; set; }
 
+    /// <summary>
+    /// Where the buyer pays: an on-chain address or a BOLT11 invoice, shown again if the buyer
+    /// reloads checkout (#91). Null for invoices made before it was kept.
+    /// </summary>
+    public string? Destination { get; set; }
+
+    /// <summary>When the rail stops accepting payment, as the rail reported it (AGENTS.md §4.4).</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
+
     public bool OverPaid { get; set; }
 
     /// <summary>Frozen for manual review (AGENTS.md §2, invariant 15). Only an operator clears it.</summary>

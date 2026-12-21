@@ -44,6 +44,8 @@ public sealed class PaymentService(
                     OrderRef = orderRef,
                     State = PaymentStateMachine.Initial,
                     Amount = amount,
+                    Destination = invoice.Destination.Length <= RailInvoiceRecordConfiguration.MaxDestinationLength ? invoice.Destination : null,
+                    ExpiresAt = invoice.ExpiresAt,
                     CorrelationId = correlationId,
                     UpdatedAt = now,
                 });

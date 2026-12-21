@@ -6,6 +6,7 @@ using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Payments;
 using Freeside.Infrastructure.Security;
 using Freeside.Web.Accounts;
+using Freeside.Web.Checkout;
 using Freeside.Web.Payments;
 using Freeside.Web.Security;
 
@@ -19,6 +20,7 @@ builder.Services.AddFreesideFees(builder.Configuration);
 // Writers only (the inbox for webhooks, the outbox for email). The worker runs the queue processors.
 builder.Services.AddFreesideMessaging();
 builder.Services.AddFreesidePaymentRails();
+builder.Services.AddFreesideCheckout(builder.Configuration);
 builder.Services.RefuseStoreProvisioningKey();
 builder.Services.AddFreesideDataProtection(builder.Configuration);
 builder.Services.AddFreesideAccounts();
@@ -46,6 +48,7 @@ app.UseAuthorization();
 // Liveness only. Readiness checks (database, BTCPay) arrive with those dependencies.
 app.MapHealthChecks("/healthz");
 app.MapBtcpayWebhooks();
+app.MapCheckoutStatus();
 app.MapRazorPages();
 
 app.Run();

@@ -17,7 +17,7 @@ Rules:
 | [0004](0004-artifact-delivery-cloudflare-r2.md) | Artifact delivery on Cloudflare R2 | Proposed | — |
 | [0005](0005-fee-collection.md) | Fee collection: ACH mandate, prepaid pool, grace allowance | Proposed | — |
 | [0006](0006-platform-treasury-strike-business.md) | Platform treasury on Strike Business | Proposed | invariant 12 |
-| [0007](0007-thesis-and-content-standards.md) | Thesis and content standards | Proposed | — |
+| [0007](0007-thesis-and-content-standards.md) | Thesis and content standards | Accepted | — |
 | [0008](0008-payout-rail-priority-and-failover.md) | Payout rail priority, required self-custodial backups and automatic failover | Proposed | — |
 | [0009](0009-no-adult-titles-at-launch.md) | No adult titles at launch: exit criteria and review date | Proposed | — |
 | [0010](0010-payout-config-signing-nostr.md) | Payout config signing with Nostr keys pinned by NIP-05 | Proposed | — |

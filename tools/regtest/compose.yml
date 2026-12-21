@@ -11,19 +11,20 @@
 # Images are pinned by tag and digest (AGENTS.md §7.4).
 # - The BTCPay stack (bitcoind, NBXplorer, BTCPay, BTCPay's Postgres) matches
 #   what the operator's Start9 node runs (ADR 0013): the StartOS BTCPay package
-#   (Start9Labs/btcpayserver-startos at 21ce7266) and Bitcoin Core package
-#   (Start9Labs/bitcoin-core-startos 31.x, Bitcoin Core 31.1). Start9 runs the
-#   same upstream BTCPay, NBXplorer and Postgres images, and its own build of
-#   the same Bitcoin Core release. Re-pin these four by hand when the node's
+#   (Start9Labs/btcpayserver-startos master at 940662d6) and Bitcoin Core
+#   package (Start9Labs/bitcoin-core-startos 32.x at 6b4553c0, Bitcoin Core
+#   32.1). Start9 runs the same upstream BTCPay, NBXplorer and Postgres
+#   images, and its own build of the same Bitcoin Core release. Re-pin these four by hand when the node's
 #   package is updated; Dependabot leaves them alone.
 # - The app's Postgres matches the newest major Azure Database for PostgreSQL
-#   Flexible Server offers as GA (#13). Dependabot updates it and Mailpit.
+#   Flexible Server offers as GA (#13). Dependabot updates it, the SOCKS
+#   proxy and Mailpit.
 
 name: freeside-regtest
 
 services:
   bitcoind:
-    image: btcpayserver/bitcoin:31.1-1@sha256:b7fe7d0c6a0db6114d29921644bd1be8fc0efbc4abef04b1caf2242cc416c31d
+    image: btcpayserver/bitcoin:32.1@sha256:71d1fd5a89dde910094c2f0532366ccbfa380c0684347465580204ca312f6bec
     environment:
       BITCOIN_NETWORK: regtest
       # Creates a "default" wallet the smoke test pays from. Regtest coins only.
@@ -50,7 +51,7 @@ services:
       - bitcoin_walletdir:/walletdata
 
   btcpay-postgres:
-    image: btcpayserver/postgres:18.6@sha256:4f9632f312190f6fcd580bb71f463637c6eab6f1fc548a3c6460c9c934deafca
+    image: btcpayserver/postgres:18.7@sha256:f33d49049d614d3d1e6097194e82b8dba9ca0e5a7474f836a491a121d79103e4
     environment:
       # Not published to the host; only NBXplorer and BTCPay reach it.
       POSTGRES_HOST_AUTH_METHOD: trust
@@ -65,7 +66,7 @@ services:
       - btcpay_postgres_datadir:/var/lib/postgresql
 
   nbxplorer:
-    image: nicolasdorier/nbxplorer:2.6.13@sha256:d4162f44fff6c7e614ce75974d383ba3138e1ab66e2b779d88a7bb16555ce390
+    image: nicolasdorier/nbxplorer:2.6.27@sha256:83946669c238a99b579d6545b4e928cfaa26104dae18f29bdbe8ec766c06478e
     environment:
       NBXPLORER_NETWORK: regtest
       NBXPLORER_CHAINS: btc
@@ -87,7 +88,7 @@ services:
         condition: service_healthy
 
   btcpay:
-    image: btcpayserver/btcpayserver:2.4.4@sha256:c264aa08cd32a469bd30d41978b73dc8bb2de1503ce67bdb0ab8fd5d934fb614
+    image: btcpayserver/btcpayserver:2.5.1@sha256:ca65f20a6802520c3d1494242f5c47d46f33ace8109352468e34af24559cb4ce
     environment:
       BTCPAY_NETWORK: regtest
       BTCPAY_BIND: 0.0.0.0:49392
@@ -95,8 +96,15 @@ services:
       BTCPAY_BTCEXPLORERURL: http://nbxplorer:32838/
       BTCPAY_POSTGRES: User ID=postgres;Host=btcpay-postgres;Port=5432;Application Name=btcpayserver;Database=btcpayserver
       BTCPAY_EXPLORERPOSTGRES: User ID=postgres;Host=btcpay-postgres;Port=5432;Application Name=btcpayserver;Database=nbxplorer
+      # BTCPay 2.4.5+ blocks webhooks to private addresses. The regtest tests'
+      # hosts listen on the docker host, reached as host.docker.internal; this
+      # lets only that name through. Production webhooks go to a public URL.
+      BTCPAY_SSRFEXCEPTIONS: host.docker.internal
     ports:
       - "127.0.0.1:49392:49392"
+    # Lets BTCPay deliver webhooks to a test host listening on the docker host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - nbxplorer
     volumes:
@@ -123,6 +131,18 @@ services:
       # then applies the migrations.
       - ../../src/Freeside.Infrastructure/Database/bootstrap-roles.sql:/docker-entrypoint-initdb.d/10-bootstrap-roles.sql:ro
       - ./app-postgres-logins.sql:/docker-entrypoint-initdb.d/20-logins.sql:ro
+
+  # Stands in for the Tor client sidecar (ADR 0013): the proxy-path test
+  # reaches BTCPay as http://btcpay:49392 through it, which only works if the
+  # proxy does the DNS, as Tor does for .onion addresses. Config: socks-proxy.cfg.
+  socks-proxy:
+    image: 3proxy/3proxy:1.0.0@sha256:b7098c1b2e92078575d2f0baec9ba8a77b53e984c02dcec63019f5586264124a
+    volumes:
+      - ./socks-proxy.cfg:/etc/3proxy/3proxy.cfg:ro
+    ports:
+      - "127.0.0.1:1080:1080"
+    depends_on:
+      - btcpay
 
   # SMTP sink for IEmailSender (PR 7). UI at http://127.0.0.1:8025.
   mailpit:

@@ -20,6 +20,9 @@ public sealed class RegtestStoreFixture : IAsyncLifetime
     /// <summary>How long a payment may take to show up in BTCPay.</summary>
     private static readonly TimeSpan _statusTimeout = TimeSpan.FromSeconds(60);
 
+    private static readonly SemaphoreSlim _keysLock = new(1, 1);
+    private static (string Setup, string Rail)? _keys;
+
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     public RPCClient Bitcoind { get; } = new(RegtestStack.BitcoindRpcCredentials, RegtestStack.BitcoindRpcUrl, Network.RegTest);
@@ -30,63 +33,32 @@ public sealed class RegtestStoreFixture : IAsyncLifetime
 
     public ExtPubKey AccountXpub { get; private set; } = null!;
 
+    /// <summary>
+    /// Marks an invoice settled or invalid, and nothing else (BTCPay 2.4.5+). The rail's cancel
+    /// needs it; with it the rail's key doesn't need <c>CanModifyInvoices</c>, which also edits and
+    /// archives invoices. The 2.4.4 Greenfield client, the newest on NuGet, has no constant for it.
+    /// </summary>
+    public const string CanManageInvoiceStatus = "btcpay.store.canmanageinvoicestatus";
+
+    /// <summary>
+    /// A key with only the permissions <c>BtcpayOnchainRail</c> and the startup network check need:
+    /// create and view invoices, manage invoice status, and view store settings. The runbook
+    /// (PR 8d) gives the node's key the same set.
+    /// </summary>
+    public string RailApiKey { get; private set; } = null!;
+
     public async ValueTask InitializeAsync()
     {
         var ct = TestContext.Current.CancellationToken;
 
         await EnsureStackIsOnRegtestAsync(ct);
 
-        // 1. The first user becomes the server admin. On a stack reused from an
-        //    earlier run it already exists, and BTCPay refuses anonymous sign-ups.
-        var anonymous = new BTCPayServerClient(RegtestStack.BtcpayUrl, _http);
-        var basicAuth = new BTCPayServerClient(RegtestStack.BtcpayUrl, RegtestStack.AdminEmail, RegtestStack.AdminPassword, _http);
-        try
-        {
-            await anonymous.CreateUser(
-                new CreateApplicationUserRequest
-                {
-                    Email = RegtestStack.AdminEmail,
-                    Password = RegtestStack.AdminPassword,
-                    IsAdministrator = true,
-                    SendInvitationEmail = false,
-                },
-                ct);
+        var (setupKey, railKey) = await ApiKeysAsync(_http, ct);
+        RailApiKey = railKey;
 
-            // BTCPay accepts basic auth only in an account's first five minutes
-            // unless the user opts in. Opt this throwaway admin in, so later runs
-            // on the same stack can still create their API key.
-            await basicAuth.UpdateCurrentUser(new UpdateApplicationUserRequest { AllowGreenfieldBasicAuth = true }, ct);
-        }
-        catch (GreenfieldAPIException ex) when (ex.HttpCode == (int)HttpStatusCode.Unauthorized)
-        {
-        }
+        Btcpay = new BTCPayServerClient(RegtestStack.BtcpayUrl, setupKey, _http);
 
-        // An API key with only what the smoke test uses (AGENTS.md §4.6).
-        ApiKeyData apiKey;
-        try
-        {
-            apiKey = await basicAuth.CreateAPIKey(
-                new CreateApiKeyRequest
-                {
-                    Label = "freeside-regtest-smoke",
-                    Permissions =
-                    [
-                        Permission.Create(Policies.CanModifyStoreSettings),
-                        Permission.Create(Policies.CanCreateInvoice),
-                        Permission.Create(Policies.CanViewInvoices),
-                    ],
-                },
-                ct);
-        }
-        catch (GreenfieldAPIException ex) when (ex.HttpCode == (int)HttpStatusCode.Unauthorized)
-        {
-            throw new InvalidOperationException(
-                $"Can't sign in to BTCPay as {RegtestStack.AdminEmail}: {ex.Message} Recreate the stack: make regtest-down regtest-up", ex);
-        }
-
-        Btcpay = new BTCPayServerClient(RegtestStack.BtcpayUrl, apiKey.ApiKey, _http);
-
-        // 2. A new store per run, so address indexes start from zero.
+        // A new store per fixture, so address indexes start from zero.
         var store = await Btcpay.CreateStore(
             new CreateStoreRequest
             {
@@ -173,6 +145,89 @@ public sealed class RegtestStoreFixture : IAsyncLifetime
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
+        }
+    }
+
+    /// <summary>
+    /// Creates the API keys once per test run and shares them between fixtures: BTCPay rate-limits
+    /// basic authentication, which is only needed to create them.
+    /// </summary>
+    private static async Task<(string Setup, string Rail)> ApiKeysAsync(HttpClient http, CancellationToken ct)
+    {
+        await _keysLock.WaitAsync(ct);
+        try
+        {
+            return _keys ??= await CreateApiKeysAsync(http, ct);
+        }
+        finally
+        {
+            _keysLock.Release();
+        }
+    }
+
+    private static async Task<(string Setup, string Rail)> CreateApiKeysAsync(HttpClient http, CancellationToken ct)
+    {
+        // The first user becomes the server admin. On a stack reused from an earlier run it
+        // already exists, and BTCPay refuses anonymous sign-ups.
+        var anonymous = new BTCPayServerClient(RegtestStack.BtcpayUrl, http);
+        var basicAuth = new BTCPayServerClient(RegtestStack.BtcpayUrl, RegtestStack.AdminEmail, RegtestStack.AdminPassword, http);
+        try
+        {
+            await anonymous.CreateUser(
+                new CreateApplicationUserRequest
+                {
+                    Email = RegtestStack.AdminEmail,
+                    Password = RegtestStack.AdminPassword,
+                    IsAdministrator = true,
+                    SendInvitationEmail = false,
+                },
+                ct);
+
+            // BTCPay accepts basic auth only in an account's first five minutes unless the user
+            // opts in. Opt this throwaway admin in, so later runs on the same stack can still
+            // create their API keys.
+            await basicAuth.UpdateCurrentUser(new UpdateApplicationUserRequest { AllowGreenfieldBasicAuth = true }, ct);
+        }
+        catch (GreenfieldAPIException ex) when (ex.HttpCode == (int)HttpStatusCode.Unauthorized)
+        {
+        }
+
+        // A key for setting stores up, and a separate one with only what the rail uses (AGENTS.md §4.6).
+        try
+        {
+            var setup = await basicAuth.CreateAPIKey(
+                new CreateApiKeyRequest
+                {
+                    Label = "freeside-regtest-setup",
+                    Permissions =
+                    [
+                        Permission.Create(Policies.CanModifyStoreSettings),
+                        Permission.Create(Policies.CanModifyWebhooks),
+                        Permission.Create(Policies.CanCreateInvoice),
+                        Permission.Create(Policies.CanModifyInvoices),
+                        Permission.Create(Policies.CanViewInvoices),
+                    ],
+                },
+                ct);
+            var rail = await basicAuth.CreateAPIKey(
+                new CreateApiKeyRequest
+                {
+                    Label = "freeside-regtest-rail",
+                    Permissions =
+                    [
+                        Permission.Create(Policies.CanCreateInvoice),
+                        Permission.Create(Policies.CanViewInvoices),
+                        Permission.Create(CanManageInvoiceStatus),
+                        Permission.Create(Policies.CanViewStoreSettings),
+                    ],
+                },
+                ct);
+            return (setup.ApiKey, rail.ApiKey);
+        }
+        catch (GreenfieldAPIException ex) when (ex.HttpCode == (int)HttpStatusCode.Unauthorized)
+        {
+            throw new InvalidOperationException(
+                $"Can't sign in to BTCPay as {RegtestStack.AdminEmail}: {ex.Message} If it says rate limited, wait a minute; otherwise recreate the stack: make regtest-down regtest-up", ex);
         }
     }
 

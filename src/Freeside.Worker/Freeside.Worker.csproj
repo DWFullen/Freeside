@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Shared with Freeside.Web: local secrets are set once for both hosts (README, "Payments"). -->
+    <UserSecretsId>freeside-local</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

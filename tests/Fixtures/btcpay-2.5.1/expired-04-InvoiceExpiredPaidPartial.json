@@ -1,0 +1,14 @@
+{
+  "deliveryId": "NU7b6tZfuMwzxFcKRdrBHR",
+  "webhookId": "Q446dpcv7YCm9VcwTRsdr1",
+  "originalDeliveryId": "NU7b6tZfuMwzxFcKRdrBHR",
+  "isRedelivery": false,
+  "type": "InvoiceExpiredPaidPartial",
+  "timestamp": 1797873520,
+  "storeId": "8tey1pkxQoeLdaVs1o7eu6kW5xsaMuPUbArs9BfEChkv",
+  "invoiceId": "9JxiKhsuXTPN85X2sLz3sC",
+  "metadata": {
+    "orderId": "fixture-order",
+    "freesideCorrelationId": "fixture-correlation"
+  }
+}

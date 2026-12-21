@@ -17,7 +17,7 @@ A DRM-free marketplace for games and other digital goods, paid in bitcoin. Buyer
 | [`docs/plans/`](docs/plans/) | Phase plans and the list of placeholders still to be supplied | — |
 | `src/` | `Freeside.Core` (domain: money types, ledger entries; no infrastructure dependencies), `Freeside.Infrastructure` (EF Core on PostgreSQL, migrations), `Freeside.Web` (ASP.NET Core, Razor Pages), `Freeside.Worker` (background jobs) | — |
 | `tests/` | xUnit v3 test projects, one per `src/` project (`Freeside.Infrastructure.Tests` needs Docker), plus `Freeside.Regtest.Tests` (needs the regtest stack) | — |
-| [`tools/regtest/`](tools/regtest/) | Docker compose regtest stack: BTCPay Server, bitcoind, NBXplorer, Postgres, Mailpit | — |
+| [`tools/regtest/`](tools/regtest/) | Docker compose regtest stack: BTCPay Server, bitcoind, NBXplorer, Postgres, Mailpit, a SOCKS5 proxy | — |
 
 More specific layers override less specific ones. **Nothing overrides an `AGENTS.md` §2 or `project.md` §2 invariant except an accepted ADR that states the risk accepted.**
 
@@ -112,16 +112,33 @@ Buyers pay developers directly (`project.md` §4.2, P1). The code in [`src/Frees
 - **Rails** (`IPaymentRail`) create invoices and report their state. The rail is the only source of payment state: webhooks only trigger a re-fetch (`AGENTS.md` §2, invariant 2).
 - **`PaymentStateMachine`** maps a re-fetched invoice to the order's payment state (`AGENTS.md` §4.4). It never throws. A move it doesn't expect, such as `Paid` → `Invalid` after a reorg, is applied and sent to manual review (invariant 15).
 - **`RailSelector`** picks the developer's first healthy rail per layer (on-chain, Lightning), and offers on-chain only from $10. `RailHealth` keeps a circuit breaker per rail; `Payments:Rails:<id>:Disabled` is the kill switch.
+- **The BTCPay rail** (on-chain) is configured under `Btcpay`. Without `Btcpay:BaseUrl` it is held off, and the other rails keep selling.
+  - BTCPay sends webhooks to `POST /webhooks/btcpay/{storeId}`. The Web host checks the signature with that store's `Btcpay:Stores` secret, stores the event in the inbox, and the Worker re-fetches the invoice before anything changes.
+  - At startup both hosts check the network and settlement policy of each configured store, and refuse to start on a mismatch.
+  - Its API key needs only: create and view invoices, manage invoice status (`btcpay.store.canmanageinvoicestatus`, BTCPay 2.4.5+, for cancel), and view store settings. It doesn't need modify invoices. Never give it `CanModifyStoreSettings`, which can change a store's xpub (`project.md` P4).
+  - To use the regtest stack's BTCPay locally:
+    1. In the BTCPay UI (http://127.0.0.1:49392), create a store with a watch-only xpub, an API key with those permissions, and a webhook to `http://host.docker.internal:5080/webhooks/btcpay/<store id>`.
+    2. Set the settings once for both hosts; Web and Worker share a user-secrets ID:
+
+       ```sh
+       dotnet user-secrets set Btcpay:BaseUrl http://127.0.0.1:49392 --project src/Freeside.Web
+       dotnet user-secrets set Btcpay:ApiKey <key> --project src/Freeside.Web
+       dotnet user-secrets set Btcpay:Stores:0:StoreId <store id> --project src/Freeside.Web
+       dotnet user-secrets set Btcpay:Stores:0:WebhookSecret <secret> --project src/Freeside.Web
+       ```
+
+    3. Run the Web host with `--urls http://0.0.0.0:5080`, so BTCPay's container can reach it. The regtest tests do all of this themselves.
 - **Placeholders:** until there are Strike and ACH accounts, `Payments:Strike:Adapter=Fake` and `Fees:Collector:Adapter=Fake` select in-memory fakes. The launch profiles set both. Fakes are refused on any network but regtest; leave the settings unset to turn the rail or fee collection off.
 
 ### Regtest stack
 
-Needs Docker with Compose v2. [`tools/regtest/compose.yml`](tools/regtest/compose.yml) runs BTCPay Server on **regtest** with bitcoind, NBXplorer and BTCPay's Postgres, plus the app's own Postgres and Mailpit. Every credential in it is a throwaway that works only on this local stack.
+Needs Docker with Compose v2. [`tools/regtest/compose.yml`](tools/regtest/compose.yml) runs BTCPay Server on **regtest** with bitcoind, NBXplorer and BTCPay's Postgres, plus the app's own Postgres, Mailpit, and a SOCKS5 proxy that stands in for the Tor sidecar. Every credential in it is a throwaway that works only on this local stack.
 
 ```sh
 make regtest-up        # start, mine 101 blocks, wait until BTCPay is synchronized
 make regtest-migrate   # apply the app's migrations to the stack's app database
-make regtest-test      # smoke test against the running stack
+make regtest-test      # smoke test, webhook end to end, and the proxy path
+make regtest-capture-fixtures   # re-record the BTCPay webhook fixtures (tests/Fixtures)
 make regtest-down      # stop, and delete every volume
 tools/regtest/bitcoin-cli.sh -generate 1    # mine a block; any bitcoin-cli command works
 ```
@@ -132,6 +149,7 @@ tools/regtest/bitcoin-cli.sh -generate 1    # mine a block; any bitcoin-cli comm
 | bitcoind RPC | 127.0.0.1:43782 | `freeside` / `regtest-throwaway`; wallet `default` |
 | App Postgres 18 | 127.0.0.1:55432 | database `freeside`. Admin `freeside`, migrator login `freeside_migrator_login`, app login `freeside_app_login`; all `regtest-throwaway` |
 | Mailpit | SMTP 127.0.0.1:1025, UI http://127.0.0.1:8025 | Accepts any |
+| SOCKS5 proxy (3proxy) | 127.0.0.1:1080 | None; connects only to BTCPay's port, which it reaches as `btcpay:49392` |
 
 - **Smoke test** (`tests/Freeside.Regtest.Tests`, trait `Category=Regtest`):
   - It creates a store with a throwaway watch-only BIP84 xpub. BTCPay never holds a private key.

@@ -14,3 +14,6 @@
 *.pdf   binary
 *.zip   binary
 *.gz    binary
+
+# Captured webhooks: signed byte for byte, so never normalize their line endings.
+tests/Fixtures/** -text

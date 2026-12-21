@@ -439,6 +439,106 @@ namespace Freeside.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_outbox_messages_status", "status IN ('Pending', 'Running', 'Succeeded', 'Dead')");
                         });
                 });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Payments.RailInvoiceRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Account")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("account");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_msat");
+
+                    b.Property<bool>("CancelRequested")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cancel_requested");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("external_id");
+
+                    b.Property<bool>("NeedsReview")
+                        .HasColumnType("boolean")
+                        .HasColumnName("needs_review");
+
+                    b.Property<string>("OrderRef")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("order_ref");
+
+                    b.Property<bool>("OverPaid")
+                        .HasColumnType("boolean")
+                        .HasColumnName("over_paid");
+
+                    b.Property<string>("Rail")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("rail");
+
+                    b.Property<string>("ReviewReason")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("review_reason");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rail_invoices");
+
+                    b.HasIndex("OrderRef")
+                        .HasDatabaseName("ix_rail_invoices_order_ref");
+
+                    b.HasIndex("State")
+                        .HasDatabaseName("ix_rail_invoices_review")
+                        .HasFilter("needs_review");
+
+                    b.HasIndex("Rail", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rail_invoices_rail_external_id");
+
+                    b.ToTable("rail_invoices", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rail_invoices_amount_msat", "amount_msat > 0");
+
+                            t.HasCheckConstraint("ck_rail_invoices_review", "needs_review OR review_reason IS NULL");
+
+                            t.HasCheckConstraint("ck_rail_invoices_state", "state IN ('AwaitingPayment', 'PaymentSeen', 'Confirming', 'Paid', 'PaidLate', 'ExpiredUnderpaid', 'Expired', 'Invalid', 'Cancelled')");
+                        });
+                });
 #pragma warning restore 612, 618
         }
     }

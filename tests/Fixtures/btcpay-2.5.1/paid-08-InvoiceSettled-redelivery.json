@@ -1,0 +1,16 @@
+{
+  "deliveryId": "7MeeSjw6Sof9wm9FBGWbKD",
+  "webhookId": "Q446dpcv7YCm9VcwTRsdr1",
+  "originalDeliveryId": "6eufEei6eYZdo6YXU6Np5e",
+  "isRedelivery": true,
+  "type": "InvoiceSettled",
+  "timestamp": 1797873458,
+  "manuallyMarked": false,
+  "overPaid": false,
+  "storeId": "8tey1pkxQoeLdaVs1o7eu6kW5xsaMuPUbArs9BfEChkv",
+  "invoiceId": "UDYz7gjVuTnF1WwfdcLLyE",
+  "metadata": {
+    "orderId": "fixture-order",
+    "freesideCorrelationId": "fixture-correlation"
+  }
+}

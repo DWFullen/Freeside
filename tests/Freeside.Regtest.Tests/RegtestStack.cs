@@ -18,4 +18,13 @@ internal static class RegtestStack
     public const string AdminPassword = "regtest-throwaway";
 
     public const string OnChainPaymentMethod = "BTC-CHAIN";
+
+    /// <summary>The SOCKS5 proxy standing in for the Tor client sidecar (compose.yml, socks-proxy).</summary>
+    public const string SocksProxy = "socks5://127.0.0.1:1080";
+
+    /// <summary>BTCPay's address inside the compose network: only the proxy can resolve it.</summary>
+    public const string BtcpayUrlBehindProxy = "http://btcpay:49392/";
+
+    /// <summary>The app database, as the app login (compose.yml, app-postgres-logins.sql).</summary>
+    public const string AppDatabase = "Host=127.0.0.1;Port=55432;Database=freeside;Username=freeside_app_login;Password=regtest-throwaway";
 }

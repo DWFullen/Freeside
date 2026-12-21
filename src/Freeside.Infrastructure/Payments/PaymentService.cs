@@ -10,13 +10,15 @@ namespace Freeside.Infrastructure.Payments;
 /// <summary>
 /// Creates rail invoices and keeps their payment state in step with the rail. State only ever comes
 /// from re-fetching the invoice (AGENTS.md §4.6); webhooks and polls just say when. Each change is
-/// one transaction: the row and its ledger entry (invariant 7), idempotent on the target state.
+/// one transaction: the row, its ledger entry (invariant 7) and whatever the
+/// <see cref="IPaymentObserver"/>s write (the order and its entitlements), idempotent on the target state.
 /// </summary>
 public sealed class PaymentService(
     FreesideDbContext db,
     IUnitOfWork unitOfWork,
     ILedgerWriter ledger,
     IEnumerable<IPaymentRail> rails,
+    IEnumerable<IPaymentObserver> observers,
     TimeProvider time,
     ILogger<PaymentService> logger)
 {
@@ -153,6 +155,12 @@ public sealed class PaymentService(
         foreach (var entry in entries)
         {
             await ledger.AppendAsync(entry, ct).ConfigureAwait(false);
+        }
+
+        var change = new PaymentChange(record.Ref, record.OrderRef, decision, source, sourceEventId);
+        foreach (var observer in observers)
+        {
+            await observer.OnPaymentChangedAsync(change, ct).ConfigureAwait(false);
         }
     }
 

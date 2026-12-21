@@ -184,7 +184,7 @@ public sealed class PaymentServiceTests(PostgresFixture postgres)
     }
 
     private PaymentService Service(FreesideDbContext db) =>
-        new(db, new EfUnitOfWork(db), new EfLedgerWriter(db), [_rail], TimeProvider.System, NullLogger<PaymentService>.Instance);
+        new(db, new EfUnitOfWork(db), new EfLedgerWriter(db), [_rail], [], TimeProvider.System, NullLogger<PaymentService>.Instance);
 
     private async Task<(string State, bool NeedsReview, string? Reason)> RowAsync(RailInvoiceRef invoice)
     {

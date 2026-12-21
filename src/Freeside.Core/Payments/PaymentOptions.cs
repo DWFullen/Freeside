@@ -29,12 +29,16 @@ public sealed class PaymentOptions
 
     public const string ExchangeRateAdapter = "Exchanges";
 
+    /// <summary><c>Payments:PayoutPlanAdapter</c> for signed payout configs (#87).</summary>
+    public const string SignedPayoutAdapter = "Signed";
+
     /// <summary>Free titles one account may claim in 24 hours (project.md §4.3).</summary>
     public int FreeClaimsPerDay { get; set; } = 20;
 
     /// <summary>
-    /// <c>Fake</c> (regtest only) reads payout rails without the P4 signature check, or unset: no
-    /// plan source, so checkout is refused until #87 adds signed payout configs.
+    /// <c>Signed</c> builds plans from verified signed payout configs (P4, #87); <c>Fake</c>
+    /// (regtest only) reads payout rails without the signature check; unset: no plan source, so
+    /// checkout is refused.
     /// </summary>
     public string? PayoutPlanAdapter { get; set; }
 }
@@ -125,12 +129,9 @@ internal sealed class PaymentOptionsValidator : IValidateOptions<PaymentOptions>
             failures.Add($"Payments:RateAdapter must be '{PaymentOptions.ExchangeRateAdapter}', '{StrikeOptions.FakeAdapter}' or unset.");
         }
 
-        foreach (var (key, value) in new[] { ("PayoutPlanAdapter", options.PayoutPlanAdapter) })
+        if (!string.IsNullOrEmpty(options.PayoutPlanAdapter) && options.PayoutPlanAdapter is not (StrikeOptions.FakeAdapter or PaymentOptions.SignedPayoutAdapter))
         {
-            if (!string.IsNullOrEmpty(value) && value != StrikeOptions.FakeAdapter)
-            {
-                failures.Add($"Payments:{key} must be '{StrikeOptions.FakeAdapter}' or unset; the real one doesn't exist yet.");
-            }
+            failures.Add($"Payments:PayoutPlanAdapter must be '{PaymentOptions.SignedPayoutAdapter}', '{StrikeOptions.FakeAdapter}' or unset.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

@@ -49,4 +49,4 @@ Rules (`docs/plans/phase-0.md`, ADR 0012, ADR 0013):
 | `sanctions-screening` | OFAC screening source or provider | Developer onboarding (`project.md` §5) | no |
 | `csam-hash-matching` | Known-CSAM hash-matching vendor and access | Title curation (`project.md` §5, §6) | no |
 | `receipt-signing-key` | Key type and custody for signed receipts (Q11) | `project.md` §7 | no |
-| `nostr-relays` | Relay list for payout-config commitments (D16) | `project.md` P4 | no |
+| `nostr-relays` | Relay list for payout-config commitments (D16): at least 3 `wss://` relays run by different operators | `project.md` P4; `payments.md` §6.2; `Payouts:Signed:Relays` | yes |

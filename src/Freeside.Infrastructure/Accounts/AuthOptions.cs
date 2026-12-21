@@ -5,9 +5,9 @@ namespace Freeside.Infrastructure.Accounts;
 
 /// <summary>
 /// The <c>Auth</c> section. Regtest uses <c>http://localhost:5080</c> and the RP ID <c>localhost</c>.
-/// PLACEHOLDER(domain): the canonical host (D18) sets <see cref="PublicOrigin"/> and
-/// <c>Auth:Passkeys:ServerDomain</c> everywhere else. The RP ID is as permanent as the Lightning
-/// Login host: changing it orphans every registered passkey (#7).
+/// Production uses <c>https://freesidegames.com</c> and the RP ID <c>freesidegames.com</c>
+/// (appsettings.Production.json; D18, ADR 0011). The RP ID is as permanent as the Lightning Login
+/// host: changing it orphans every registered passkey.
 /// </summary>
 public sealed class AuthOptions
 {
@@ -17,7 +17,7 @@ public sealed class AuthOptions
     public static readonly TimeSpan LoginLinkLifetime = TimeSpan.FromMinutes(15);
 
     /// <summary>
-    /// The site's origin, such as <c>https://freeside.games</c>. Login links are built from it,
+    /// The site's origin, such as <c>https://freesidegames.com</c>. Login links are built from it,
     /// never from the request's Host header, and it is the only origin passkeys accept.
     /// </summary>
     public string? PublicOrigin { get; set; }
@@ -69,7 +69,7 @@ internal sealed class AuthOptionsValidator(IOptions<BitcoinOptions> bitcoin) : I
             || !string.IsNullOrEmpty(origin.Fragment)
             || !string.IsNullOrEmpty(origin.UserInfo))
         {
-            failures.Add("Auth:PublicOrigin is required: an http or https origin with no path, such as https://freeside.games.");
+            failures.Add("Auth:PublicOrigin is required: an http or https origin with no path, such as https://freesidegames.com.");
             origin = null;
         }
         else if (strict && (origin.Scheme != "https" || origin.IsLoopback))
@@ -80,7 +80,7 @@ internal sealed class AuthOptionsValidator(IOptions<BitcoinOptions> bitcoin) : I
         var rpId = options.Passkeys.ServerDomain;
         if (string.IsNullOrWhiteSpace(rpId) || rpId.Trim() != rpId || rpId.Contains(':', StringComparison.Ordinal) || rpId.Contains('/', StringComparison.Ordinal))
         {
-            failures.Add("Auth:Passkeys:ServerDomain is required: a host name such as freeside.games.");
+            failures.Add("Auth:Passkeys:ServerDomain is required: a host name such as freesidegames.com.");
         }
         else
         {

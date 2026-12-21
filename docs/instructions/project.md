@@ -4,7 +4,7 @@
 |---|---|
 | Layer | 2. Overrides `AGENTS.md` defaults. Does **not** override `AGENTS.md` §2 invariants without an ADR |
 | Status | Draft. Decisions below come from the user unless marked *Default*, which means assumed and open to override |
-| Last updated | 2026-09-30 |
+| Last updated | 2026-12-21 |
 
 ---
 
@@ -64,7 +64,7 @@ At launch the store carries **no adult titles**. This is a readiness decision, n
 
 | Item | Status |
 |---|---|
-| Store domains | `freeside.games` and `freesidegames.com` were unregistered on 2026-09-27. **Register both now** (D18). `freeside.com` has been taken since 1992 |
+| Store domain | **`freesidegames.com`**, registered and chosen as the permanent canonical host (D18, 2026-12-21, ADR 0011). `freeside.games` was not registered; if it ever is, it only redirects. `freeside.com` has been taken since 1992 |
 | Parent legal name | *Default:* a compound such as "Sprawl Labs, LLC", not "Sprawl" alone. *SPRAWL* is also a 2023 cyberpunk shooter (Rogue Games) and *The Sprawl* is a tabletop RPG. `sprawl.games` and `sprawlgames.com` were also unregistered, but a "games" domain for the parent could be confused with that game |
 | Known associations | Freeside is a lawless district in *Fallout: New Vegas* (Bethesda/Microsoft), shown in the Fallout TV series' season 2. No game company or store named Freeside was found |
 | Clearance | USPTO search for FREESIDE (classes 9, 35, 41, 42) and the parent name, plus social handles, before public use (D19) |
@@ -137,7 +137,7 @@ A multi-developer store for DRM-free games and other digital goods, similar to G
 
 Rules:
 - **Any one authenticator can create a buyer account.** An account with a single authenticator gets a persistent prompt to add a second. With no email on file there is no recovery channel; the buyer's exported signed receipts (§7) are their proof of purchase.
-- **The Lightning Login host is fixed forever.** Wallets derive the key from the full domain name (LUD-05), so the callback host (*Default:* `freeside.games`) must never change. Changing it gives every Lightning Login user a new key and a different account. Record this in ADR 0011.
+- **The Lightning Login host is fixed forever.** Wallets derive the key from the full domain name (LUD-05), so the callback host (`freesidegames.com`, D18) must never change. Changing it gives every Lightning Login user a new key and a different account. Record this in ADR 0011.
 - **Switching wallets:** a new wallet may derive a different key. A signed-in user attaches the new wallet with LUD-04 `action=link`.
 - **Custodial wallets hold the user's key,** so the custodian could sign in as the user. That's acceptable for buyers, not for developer step-up.
 - **QR relay phishing (QRLJacking):** an attacker can show our genuine QR code on their own page. Mitigations: `k1` is single-use, expires within 5 minutes, and is tied to the browser session that requested it; other authenticators are notified of new logins; sensitive actions need a passkey.
@@ -384,6 +384,7 @@ The user's direction: self-serve, judged automatically against platform standard
 | D20 | BTCPay Server runs on the **operator's Start9 node**, not in Azure; no BTCPay VM (ADR 0013, 2026-09-30) |
 | D16 | `docs/instructions/payments.md` accepted: signed payout configs with a salted hash committed to relays, NIP-05 pin checked at checkout with no failover on failure, an insert-only identifier binding, any developer-controlled HTTPS host for developers without a domain, `freeside-watch` monitoring, failover timing (2026-12-21) |
 | D17 | Content standards written: a "works as described" quality bar, exclusions on legal grounds only, General / Mature / Adult classes with the launch holding queue, adult-share monitoring, and changes only by public notice plus an ADR ([`content-standards.md`](../policies/content-standards.md), ADR 0007, 2026-12-21) |
+| D18 | Canonical host **`freesidegames.com`**: the passkey RP ID, Lightning Login host, payout-config `host` and email sending domain, all permanent (ADR 0011, 2026-12-21) |
 | D21 | The app reaches BTCPay over a **Tor onion service**, through a Tor client sidecar; StartTunnel is the fallback if Tor is too slow, Cloudflare Tunnel is rejected. Signet BTCPay for dev and UAT runs on a machine the operator controls ([#132](https://github.com/DWFullen/Freeside/issues/132), ADR 0013, 2026-09-30) |
 
 ### 9.2 Open
@@ -392,7 +393,6 @@ The user's direction: self-serve, judged automatically against platform standard
 |---|---|---|---|
 | D8 | Strike Business: content restrictions, terms fit (marketplace, directed payments, freezes), whether directed invoices can offer on-chain, whether API keys can be restricted to receive-only, whether two business accounts are allowed, test environment | Claude to research; user to confirm with Strike | Before opening the account |
 | D12 | ACH origination provider: tokenized linking, support for Strike accounts (instant verification or micro-deposits), terms that allow a crypto-adjacent business and, eventually, adult content, Nacha fraud-monitoring coverage | Claude to research | Phase 1 |
-| D18 | Register `freeside.games` and `freesidegames.com`, and choose the canonical host. It also becomes the permanent Lightning Login host (§3.3). Optional: a parent domain | User | Now |
 | D19 | Trademark clearance for FREESIDE and the parent name (classes 9, 35, 41, 42), with Fallout and SPRAWL as known associations; check social handles | Counsel + user | Before public use of the name |
 
 ---

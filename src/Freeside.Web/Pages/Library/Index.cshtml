@@ -6,6 +6,10 @@
 }
 <h1>Your library</h1>
 <p>Everything here is yours to download and keep. The installers run offline, with no account or client.</p>
+@if (Model.Error is not null)
+{
+  <p role="alert" data-testid="error">@Model.Error</p>
+}
 
 @if (Model.Titles.Count == 0)
 {
@@ -29,7 +33,7 @@
     else
     {
       <table>
-        <thead><tr><th>OS</th><th>Version</th><th>File</th><th>Size</th><th>SHA-256</th></tr></thead>
+        <thead><tr><th>OS</th><th>Version</th><th>File</th><th>Size</th><th>SHA-256</th><th></th></tr></thead>
         <tbody>
           @foreach (var build in title.Builds)
           {
@@ -39,6 +43,14 @@
               <td>@build.FileName</td>
               <td>@Freeside.Web.Pages.Library.IndexModel.Size(build.SizeBytes)</td>
               <td><code class="wrap">@build.Sha256</code></td>
+              <td>
+                @if (!title.Frozen)
+                {
+                  <form method="post" asp-page-handler="Download" asp-route-build="@build.Id">
+                    <button type="submit" data-testid="download">Download</button>
+                  </form>
+                }
+              </td>
             </tr>
           }
         </tbody>
@@ -48,10 +60,6 @@
 }
 
 <h2>Bought without signing in?</h2>
-@if (Model.Error is not null)
-{
-  <p role="alert">@Model.Error</p>
-}
 <form method="post" asp-page-handler="Claim">
   <label for="ClaimCode">Claim code</label>
   <input id="ClaimCode" name="ClaimCode" autocomplete="off" spellcheck="false" required>

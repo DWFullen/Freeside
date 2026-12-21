@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Freeside.Core.Orders;
+using Freeside.Infrastructure.Artifacts;
 using Freeside.Infrastructure.Checkout;
 using Freeside.Infrastructure.Library;
 using Freeside.Web.Library;
@@ -15,8 +16,16 @@ namespace Freeside.Web.Pages.Library;
 /// still being on sale (P3).
 /// </summary>
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class IndexModel(LibraryService library) : PageModel
+public sealed class IndexModel(LibraryService library, DownloadService downloads, Microsoft.Extensions.Options.IOptions<ArtifactOptions> artifacts) : PageModel
 {
+    /// <summary>The download form redirects to the artifact store, which the page's CSP must allow.</summary>
+    public override void OnPageHandlerExecuting(Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        context.HttpContext.Response.Headers.ContentSecurityPolicy =
+            Security.SecurityHeaders.ContentSecurityPolicyAllowingFormRedirectTo(artifacts.Value.DownloadOrigin);
+    }
+
     [BindProperty]
     public string? ClaimCode { get; set; }
 
@@ -48,6 +57,30 @@ public sealed class IndexModel(LibraryService library) : PageModel
         return RedirectToPage();
     }
 
+    /// <summary>
+    /// A download (#101): checks the entitlement, then redirects to a URL for that one file that
+    /// works for a few minutes. A POST, so another site can't spend the buyer's hourly downloads.
+    /// </summary>
+    public async Task<IActionResult> OnPostDownloadAsync(Guid build)
+    {
+        var holders = Holders(GuestLibraryCookie.Get(HttpContext));
+        var decision = await downloads.AuthorizeAsync(holders, build, HttpContext.RequestAborted);
+        if (decision.Url is { } url)
+        {
+            return Redirect(url.ToString());
+        }
+
+        (Response.StatusCode, Error) = decision.Refusal switch
+        {
+            DownloadRefusal.Frozen => (StatusCodes.Status403Forbidden, "Downloads for this title are paused while a refund or payment review finishes."),
+            DownloadRefusal.RateLimited => (StatusCodes.Status429TooManyRequests, "That's a lot of downloads in an hour. Try again later."),
+            DownloadRefusal.Unavailable => (StatusCodes.Status503ServiceUnavailable, "Downloads aren't available right now. Try again later."),
+            _ => (StatusCodes.Status404NotFound, "That download isn't in your library."),
+        };
+        await LoadAsync(GuestLibraryCookie.Get(HttpContext));
+        return Page();
+    }
+
     public IActionResult OnPostForget()
     {
         GuestLibraryCookie.Clear(HttpContext);
@@ -56,15 +89,21 @@ public sealed class IndexModel(LibraryService library) : PageModel
 
     private async Task LoadAsync(IReadOnlyList<EntitlementHolder> guestHolders)
     {
+        var holders = Holders(guestHolders);
+        SignedIn = holders.Count > guestHolders.Count;
+        GuestClaims = guestHolders.Count;
+        Titles = await library.ForAsync(holders, HttpContext.RequestAborted);
+    }
+
+    private List<EntitlementHolder> Holders(IReadOnlyList<EntitlementHolder> guestHolders)
+    {
         var holders = guestHolders.ToList();
         if (Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var accountId))
         {
-            SignedIn = true;
             holders.Add(EntitlementHolder.ForAccount(accountId));
         }
 
-        GuestClaims = guestHolders.Count;
-        Titles = await library.ForAsync(holders, HttpContext.RequestAborted);
+        return holders;
     }
 
     public static string Size(long bytes) => bytes switch

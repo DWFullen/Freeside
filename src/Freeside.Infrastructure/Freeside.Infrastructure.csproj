@@ -11,6 +11,7 @@
     <!-- The BTCPay rail: the official Greenfield client, and NBitcoin to check addresses. -->
     <PackageReference Include="BTCPayServer.Client" />
     <PackageReference Include="BTCPayServer.Lightning.Common" />
+    <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="EFCore.NamingConventions" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />

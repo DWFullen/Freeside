@@ -22,6 +22,265 @@ namespace Freeside.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Freeside.Core.Catalog.Build", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ArtifactSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("artifact_sha256")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<string>("Os")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("os");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("title_id");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_builds");
+
+                    b.HasIndex("TitleId", "Os", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ux_builds_title_id_os_version");
+
+                    b.ToTable("builds", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_builds_artifact_sha256", "artifact_sha256 ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_builds_os", "os IN ('Windows', 'MacOS', 'Linux')");
+
+                            t.HasCheckConstraint("ck_builds_size_bytes", "size_bytes > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Freeside.Core.Catalog.Developer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_developers");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_developers_account_id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ux_developers_slug");
+
+                    b.ToTable("developers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_developers_slug", "slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(slug) BETWEEN 3 AND 40");
+
+                            t.HasCheckConstraint("ck_developers_status", "status IN ('Active', 'Paused', 'Closed')");
+                        });
+                });
+
+            modelBuilder.Entity("Freeside.Core.Catalog.Storefront", b =>
+                {
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<string>("About")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("about");
+
+                    b.Property<string>("AccentColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("accent_color");
+
+                    b.Property<string>("Tagline")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)")
+                        .HasColumnName("tagline");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("DeveloperId")
+                        .HasName("pk_storefronts");
+
+                    b.ToTable("storefronts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_storefronts_accent_color", "accent_color ~ '^#[0-9a-f]{6}$'");
+                        });
+                });
+
+            modelBuilder.Entity("Freeside.Core.Catalog.Title", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("classification");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<DateTimeOffset?>("FirstListedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_listed_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("summary");
+
+                    b.Property<string>("SystemRequirements")
+                        .HasMaxLength(5000)
+                        .HasColumnType("character varying(5000)")
+                        .HasColumnName("system_requirements");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.PrimitiveCollection<string[]>("_contentDescriptors")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("content_descriptors");
+
+                    b.Property<long?>("_priceAmount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("price_amount");
+
+                    b.Property<string>("_priceKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("price_kind");
+
+                    b.Property<long?>("_priceSuggested")
+                        .HasColumnType("bigint")
+                        .HasColumnName("price_suggested");
+
+                    b.Property<string>("_priceUnit")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("price_unit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_titles");
+
+                    b.HasIndex("FirstListedAt")
+                        .HasDatabaseName("ix_titles_listed_first_listed_at")
+                        .HasFilter("status = 'Listed'");
+
+                    b.HasIndex("DeveloperId", "Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ux_titles_developer_id_slug");
+
+                    b.ToTable("titles", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_titles_classification", "classification IN ('General', 'Mature', 'Adult')");
+
+                            t.HasCheckConstraint("ck_titles_listed_has_price", "status IN ('Draft', 'Delisted') OR price_kind IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_titles_price", "(price_kind IS NULL AND price_unit IS NULL AND price_amount IS NULL AND price_suggested IS NULL)\nOR (price_kind = 'Free' AND price_unit IS NULL AND price_amount IS NULL AND price_suggested IS NULL)\nOR (price_kind = 'Fixed' AND price_unit IS NOT NULL AND price_amount IS NOT NULL AND price_suggested IS NULL)\nOR (price_kind = 'PayWhatYouWant' AND price_unit IS NOT NULL AND price_amount IS NOT NULL AND price_suggested >= price_amount)");
+
+                            t.HasCheckConstraint("ck_titles_price_minimum", "price_amount > 0 AND (price_unit <> 'UsdCents' OR price_amount >= 100)");
+
+                            t.HasCheckConstraint("ck_titles_slug", "slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(slug) BETWEEN 3 AND 40");
+
+                            t.HasCheckConstraint("ck_titles_status", "status IN ('Draft', 'Held', 'Listed', 'Delisted')");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Core.Ledger.LedgerEntry", b =>
                 {
                     b.Property<long>("Id")
@@ -811,6 +1070,46 @@ namespace Freeside.Infrastructure.Migrations
                         .HasName("pk_user_tokens");
 
                     b.ToTable("user_tokens", (string)null);
+                });
+
+            modelBuilder.Entity("Freeside.Core.Catalog.Build", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Title", null)
+                        .WithMany()
+                        .HasForeignKey("TitleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_builds_titles_title_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Catalog.Developer", b =>
+                {
+                    b.HasOne("Freeside.Infrastructure.Accounts.FreesideUser", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_developers_users_account_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Catalog.Storefront", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithOne()
+                        .HasForeignKey("Freeside.Core.Catalog.Storefront", "DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_storefronts_developers_developer_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Catalog.Title", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_titles_developers_developer_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

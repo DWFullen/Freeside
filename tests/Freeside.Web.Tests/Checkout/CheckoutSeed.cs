@@ -14,7 +14,10 @@ internal static class CheckoutSeed
         public Uri StartPage => new($"/checkout/{DeveloperSlug}/{Slug}", UriKind.Relative);
     }
 
-    public static async Task<SeededTitle> ListedTitleAsync(string connectionString, PriceAmount price, string storeId = "store-unconfigured")
+    public static Task<SeededTitle> ListedTitleAsync(string connectionString, PriceAmount price, string storeId = "store-unconfigured") =>
+        ListedTitleAsync(connectionString, TitlePrice.Fixed(price), storeId);
+
+    public static async Task<SeededTitle> ListedTitleAsync(string connectionString, TitlePrice price, string storeId = "store-unconfigured")
     {
         var now = DateTimeOffset.UtcNow;
         var suffix = Guid.NewGuid().ToString("N")[..12];
@@ -23,7 +26,7 @@ internal static class CheckoutSeed
             var user = new FreesideUser { Id = Guid.NewGuid(), UserName = Guid.NewGuid().ToString("N"), CreatedAt = now };
             var developer = new Developer(Guid.NewGuid(), user.Id, "dev-" + suffix, "Studio " + suffix, now);
             var title = new Title(Guid.NewGuid(), developer.Id, "game-" + suffix, "Game " + suffix, now);
-            title.SetPrice(TitlePrice.Fixed(price), now);
+            title.SetPrice(price, now);
             title.List(adultTitlesOpen: false, now);
             db.Users.Add(user);
             db.Developers.Add(developer);

@@ -15,7 +15,7 @@ namespace Freeside.Web.Pages.Checkout;
 /// pay-what-you-want, then pays on the next page. Creating payment requests is rate-limited.
 /// </summary>
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class StartModel(FreesideDbContext db, CheckoutService checkout) : PageModel
+public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, FreeClaimService freeClaims) : PageModel
 {
     public const string ClaimTokenKey = "Freeside.Checkout.ClaimToken";
 
@@ -42,6 +42,9 @@ public sealed class StartModel(FreesideDbContext db, CheckoutService checkout) :
 
     public string? Error { get; private set; }
 
+    /// <summary>A guest's code for a free title they just claimed. Shown once.</summary>
+    public string? FreeClaimCode { get; private set; }
+
     public async Task<IActionResult> OnGetAsync() => await LoadAsync() ? Page() : NotFound();
 
     [EnableRateLimiting(Accounts.AuthenticationSetup.RateLimitPolicy)]
@@ -65,6 +68,35 @@ public sealed class StartModel(FreesideDbContext db, CheckoutService checkout) :
             }
 
             return RedirectToPage("/Checkout/Pay");
+        }
+        catch (CheckoutRefusedException ex)
+        {
+            Error = ex.Message;
+            return Page();
+        }
+    }
+
+    /// <summary>Claims a free title (#90): no payment, no location, nothing on a rail.</summary>
+    [EnableRateLimiting(Accounts.AuthenticationSetup.RateLimitPolicy)]
+    public async Task<IActionResult> OnPostClaimAsync()
+    {
+        if (!await LoadAsync())
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            var accountId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : (Guid?)null;
+            var claim = await freeClaims.ClaimAsync(Developer, Title, accountId, HttpContext.RequestAborted);
+            if (claim.ClaimToken is null)
+            {
+                return Redirect("/library");
+            }
+
+            Freeside.Web.Library.GuestLibraryCookie.Add(HttpContext, Core.Orders.EntitlementHolder.ForClaimTokenHash(ClaimTokens.Hash(claim.ClaimToken)));
+            FreeClaimCode = claim.ClaimToken;
+            return Page();
         }
         catch (CheckoutRefusedException ex)
         {

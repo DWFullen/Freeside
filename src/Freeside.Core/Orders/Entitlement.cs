@@ -26,11 +26,26 @@ public sealed class Entitlement
         CreatedAt = UpdatedAt = now;
     }
 
+    private Entitlement(Guid id, Guid titleId, EntitlementHolder holder, DateTimeOffset now)
+    {
+        Id = id;
+        TitleId = titleId;
+        HolderKind = holder.Kind;
+        HolderId = holder.Id;
+        VersionScope = OrderLine.AllVersions;
+        Status = EntitlementStatus.Active;
+        CreatedAt = UpdatedAt = now;
+    }
+
     public Guid Id { get; private set; }
 
-    public Guid OrderLineId { get; private set; }
+    /// <summary>The order line it was bought on; null for a free title's claim.</summary>
+    public Guid? OrderLineId { get; private set; }
 
-    public Guid OrderId { get; private set; }
+    /// <summary>The order it was bought on; null for a free title's claim.</summary>
+    public Guid? OrderId { get; private set; }
+
+    public bool IsFreeClaim => OrderId is null;
 
     /// <summary>The product.</summary>
     public Guid TitleId { get; private set; }
@@ -61,6 +76,26 @@ public sealed class Entitlement
         }
 
         return new Entitlement(Guid.NewGuid(), line, order.Holder, now);
+    }
+
+    /// <summary>
+    /// A free title's entitlement (project.md §4.3, D10): no order, no payment and no fee. The
+    /// caller checks that the title is free and on sale.
+    /// </summary>
+    public static Entitlement ClaimFree(Guid titleId, EntitlementHolder holder, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(holder);
+        if (titleId == Guid.Empty)
+        {
+            throw new ArgumentException("A claim needs a title.", nameof(titleId));
+        }
+
+        if (now.Offset != TimeSpan.Zero)
+        {
+            throw new ArgumentException("Times are UTC.", nameof(now));
+        }
+
+        return new Entitlement(Guid.NewGuid(), titleId, holder, now);
     }
 
     /// <summary>Returns true if the status changed. Revoked stays revoked.</summary>

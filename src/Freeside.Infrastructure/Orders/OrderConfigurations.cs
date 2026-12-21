@@ -76,6 +76,9 @@ internal sealed class EntitlementConfiguration : IEntityTypeConfiguration<Entitl
         {
             t.HasCheckConstraint("ck_entitlements_status", $"status IN ({OrderSql.Names<EntitlementStatus>()})");
             t.HasCheckConstraint("ck_entitlements_holder_kind", $"holder_kind IN ({OrderSql.Names<HolderKind>()})");
+
+            // Bought (both set) or a free title's claim (neither).
+            t.HasCheckConstraint("ck_entitlements_order_and_line", "(order_id IS NULL) = (order_line_id IS NULL)");
         });
         entity.HasKey(e => e.Id);
         entity.Property(e => e.Id).ValueGeneratedNever();
@@ -87,6 +90,11 @@ internal sealed class EntitlementConfiguration : IEntityTypeConfiguration<Entitl
 
         // One entitlement per order line, however many times a settlement is applied.
         entity.HasIndex(e => e.OrderLineId).IsUnique().HasDatabaseName("ux_entitlements_order_line_id");
+
+        // A free title is claimed once per holder; claiming again finds the same entitlement.
+        entity.HasIndex(e => new { e.HolderKind, e.HolderId, e.TitleId }, "ux_entitlements_free_claim").IsUnique()
+            .HasFilter("order_id IS NULL").HasDatabaseName("ux_entitlements_free_claim");
+        entity.Ignore(e => e.IsFreeClaim);
         entity.HasIndex(e => new { e.HolderKind, e.HolderId, e.TitleId }).HasDatabaseName("ix_entitlements_holder_title");
         entity.HasIndex(e => e.OrderId).HasDatabaseName("ix_entitlements_order_id");
         entity.HasOne<OrderLine>().WithOne().HasForeignKey<Entitlement>(e => e.OrderLineId).OnDelete(DeleteBehavior.Restrict);

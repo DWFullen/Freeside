@@ -11,6 +11,22 @@
 @if (price is null || price.Kind == PriceKind.Free)
 {
   <p>This title is free.</p>
+  @if (Model.Error is not null)
+  {
+    <p role="alert">@Model.Error</p>
+  }
+
+  @if (Model.FreeClaimCode is not null)
+  {
+    <p role="status" data-testid="claimed">It's in your <a href="/library">library</a>. This browser remembers it. To get it back on another device, keep this claim code; it's shown only once:</p>
+    <p><code data-testid="claim-code">@Model.FreeClaimCode</code></p>
+  }
+  else
+  {
+    <form method="post" asp-page-handler="Claim">
+      <button type="submit" data-testid="claim">Add to library</button>
+    </form>
+  }
 }
 else
 {

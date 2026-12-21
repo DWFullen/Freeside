@@ -418,11 +418,11 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("holder_kind");
 
-                    b.Property<Guid>("OrderId")
+                    b.Property<Guid?>("OrderId")
                         .HasColumnType("uuid")
                         .HasColumnName("order_id");
 
-                    b.Property<Guid>("OrderLineId")
+                    b.Property<Guid?>("OrderLineId")
                         .HasColumnType("uuid")
                         .HasColumnName("order_line_id");
 
@@ -462,9 +462,16 @@ namespace Freeside.Infrastructure.Migrations
                     b.HasIndex("HolderKind", "HolderId", "TitleId")
                         .HasDatabaseName("ix_entitlements_holder_title");
 
+                    b.HasIndex(new[] { "HolderKind", "HolderId", "TitleId" }, "ux_entitlements_free_claim")
+                        .IsUnique()
+                        .HasDatabaseName("ux_entitlements_free_claim")
+                        .HasFilter("order_id IS NULL");
+
                     b.ToTable("entitlements", null, t =>
                         {
                             t.HasCheckConstraint("ck_entitlements_holder_kind", "holder_kind IN ('Account', 'ClaimToken')");
+
+                            t.HasCheckConstraint("ck_entitlements_order_and_line", "(order_id IS NULL) = (order_line_id IS NULL)");
 
                             t.HasCheckConstraint("ck_entitlements_status", "status IN ('Active', 'Frozen', 'Revoked')");
                         });
@@ -1576,14 +1583,12 @@ namespace Freeside.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_entitlements_orders_order_id");
 
                     b.HasOne("Freeside.Core.Orders.OrderLine", null)
                         .WithOne()
                         .HasForeignKey("Freeside.Core.Orders.Entitlement", "OrderLineId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_entitlements_order_lines_order_line_id");
 
                     b.HasOne("Freeside.Core.Catalog.Title", null)

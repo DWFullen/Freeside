@@ -4,6 +4,7 @@ using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Database;
 using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Payments;
+using Freeside.Infrastructure.Payouts.Signed;
 using Freeside.Infrastructure.Security;
 
 namespace Freeside.Worker;
@@ -25,6 +26,7 @@ public static class WorkerServices
         services.AddFreesideLnurlPolling();
         services.AddFreesideDataProtection(configuration);
         services.AddFreesideEmail();
+        services.AddFreesideSignedPayouts(configuration, watch: true);
         services.AddHostedService<StartupLogger>();
         return services;
     }

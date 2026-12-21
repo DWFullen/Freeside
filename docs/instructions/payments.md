@@ -92,7 +92,7 @@ A standard NIP-01 event, signed with BIP-340 Schnorr over secp256k1.
 
 | Field | Value |
 |---|---|
-| `kind` | A **regular** kind in 1000–9999 not listed in the Nostr registry of kinds, chosen in the implementing PR and recorded in ADR 0010. Working name `PayoutCommitmentKind` |
+| `kind` | **8811**: a regular kind (1000–9999) not listed in the Nostr registry of kinds, chosen in #87 and recorded in ADR 0010 |
 | `content` | `""` |
 | `tags` | `["alt", "Freeside payout config commitment"]` (NIP-31), `["payload", "<sha256 hex>"]`, `["host", …]`, `["network", …]`, `["developer", …]`, `["seq", "<n>"]`, `["not_before", "<unix>"]`, `["nip05", …]`, and `["e", "<prev event id>"]` when `prev` is not empty |
 | `created_at` | Signing time. Informational only; the delay uses `not_before` |
@@ -332,4 +332,4 @@ Still open:
 | 3 | Pin cache | 10 min in memory, 24 h stale on fetch failure only, never in the database (§4.2) |
 | 4 | Relays | At least 3 operators, 2 `OK`s to accept, daily republish; the list itself stays `PLACEHOLDER(nostr-relays)` (§6.2) |
 | 5 | Failover numbers | §8.3 |
-| 6 | Event kind | A regular kind chosen in the implementing PR after a registry check (§3.2) |
+| 6 | Event kind | **8811**, a regular kind, after a registry check (§3.2, ADR 0010) |

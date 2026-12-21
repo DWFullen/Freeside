@@ -58,6 +58,10 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
 
     internal DbSet<Artifacts.DownloadRecord> Downloads => Set<Artifacts.DownloadRecord>();
 
+    internal DbSet<Payouts.Signed.PayoutBindingRecord> PayoutBindings => Set<Payouts.Signed.PayoutBindingRecord>();
+
+    internal DbSet<Payouts.Signed.PayoutConfigRecord> PayoutConfigs => Set<Payouts.Signed.PayoutConfigRecord>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Layer | 3. Topic file under `docs/instructions/project.md`. Does **not** override `AGENTS.md` §2 or `project.md` §2 invariants |
-| Status | **Draft for D16.** Items marked *Recommendation* are proposals until Doug accepts D16. Items marked *Default* are tunable values |
+| Status | **Accepted** (D16, 2026-12-21). Items marked *Recommendation* were accepted with D16. Items marked *Default* are tunable values |
 | Sources | `project.md` P4, P6, P8, P9, §3.3, §4.2, §5, D11, D16; ADR 0008, ADR 0010; issue #5 |
 | Last updated | 2026-12-21 |
 
@@ -322,9 +322,9 @@ These are follow-ups for the implementing PRs, not part of this document's chang
 
 ---
 
-## 9. Open items for D16 acceptance
+## 9. Choices accepted with D16 (2026-12-21)
 
-| # | Question | Recommendation |
+| # | Question | Accepted |
 |---|---|---|
 | 1 | Developers without a domain | Any HTTPS host they control, including free static hosting; reject platform-hosted pins and trust on first use (§5.2) |
 | 2 | Changing the NIP-05 identifier or key | Insert-only binding, P4 delay, signed by the old key or human review (§5.1) |

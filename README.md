@@ -10,7 +10,7 @@ A DRM-free marketplace for games and other digital goods, paid in bitcoin. Buyer
 |---|---|---|
 | [`docs/adr/`](docs/adr/) | Architecture decision records, including any approved override of an `AGENTS.md` §2 invariant | 1 (highest) |
 | [`docs/instructions/project.md`](docs/instructions/project.md) | Freeside product, payments, legal and platform decisions | 2 |
-| `docs/instructions/<topic>.md` | Deeper topic files. `payments.md` is pending (D16) | 3 |
+| `docs/instructions/<topic>.md` | Deeper topic files. `payments.md` covers payout signing and failover (D16) | 3 |
 | [`AGENTS.md`](AGENTS.md) | Baseline engineering rules for Bitcoin-accepting digital-goods apps | 4 |
 | [`CLAUDE.md`](CLAUDE.md) | Loads `AGENTS.md` and `project.md` into every Claude Code session | — |
 | [`tools/claude-cloud/setup.sh`](tools/claude-cloud/setup.sh) | Reviewed copy of the claude.ai/code cloud environment setup script | — |

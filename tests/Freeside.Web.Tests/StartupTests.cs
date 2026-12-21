@@ -60,6 +60,7 @@ public sealed class StartupTests
     [InlineData("signet", "Auth:Passkeys:ServerDomain", "localhost", "must be the host of Auth:PublicOrigin")]
     [InlineData("signet", "DataProtection:KeyVaultKeyId", null, "DataProtection:KeyVaultKeyId is required")]
     [InlineData("signet", "DataProtection:KeyVaultKeyId", "http://unused.vault.azure.net/keys/k", "must be an https Key Vault key URL")]
+    [InlineData("regtest", "Btcpay:ProvisioningApiKey", "a-provisioning-key", "must not be set on the web host")]
     public async Task Web_host_refuses_to_start_with_unsafe_auth_settings(string network, string key, string? value, string message)
     {
         await using var factory = new WebFactory(network, withDatabase: true, new() { [key] = value });

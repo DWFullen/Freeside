@@ -3,6 +3,7 @@ using Freeside.Core.Messaging;
 using Freeside.Core.Payments;
 using Freeside.Infrastructure.Orders;
 using Freeside.Infrastructure.Payments.Btcpay;
+using Freeside.Infrastructure.Payouts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -55,6 +56,34 @@ public static class PaymentRailServiceCollectionExtensions
         services.TryAddSingleton<BtcpayOnchainRail>();
         services.AddSingleton<IPaymentRail>(provider => provider.GetRequiredService<BtcpayOnchainRail>());
         services.AddHostedService<BtcpayNetworkGuard>();
+
+        // On-chain payout key intake (#83). The web host only parses and queues.
+        services.TryAddScoped<OnchainPayoutIntake>();
+        return services;
+    }
+
+    /// <summary>
+    /// Worker only: creates developers' BTCPay stores with <c>Btcpay:ProvisioningApiKey</c> (#83).
+    /// Requires <see cref="AddFreesidePaymentRails"/> and Data Protection.
+    /// </summary>
+    public static IServiceCollection AddFreesideStoreProvisioning(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddScoped<BtcpayStoreProvisioner>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IJobHandler, ProvisionOnchainStoreJob>());
+        return services;
+    }
+
+    /// <summary>
+    /// The web host's half of the rule that only the worker holds the provisioning key (project.md
+    /// P4): fails at startup when <c>Btcpay:ProvisioningApiKey</c> is set.
+    /// </summary>
+    public static IServiceCollection RefuseStoreProvisioningKey(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddOptions<BtcpayOptions>().Validate(
+            options => string.IsNullOrEmpty(options.ProvisioningApiKey),
+            "Btcpay:ProvisioningApiKey must not be set on the web host: only the worker creates stores (project.md P4).");
         return services;
     }
 }

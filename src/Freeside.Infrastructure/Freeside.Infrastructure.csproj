@@ -32,6 +32,7 @@
     <EmbeddedResource Include="Database\bootstrap-roles.sql" LogicalName="Freeside.Infrastructure.Database.bootstrap-roles.sql" />
     <InternalsVisibleTo Include="Freeside.Infrastructure.Tests" />
     <InternalsVisibleTo Include="Freeside.Web.Tests" />
+    <InternalsVisibleTo Include="Freeside.Regtest.Tests" />
   </ItemGroup>
 
 </Project>

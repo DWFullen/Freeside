@@ -19,6 +19,7 @@ builder.Services.AddFreesideFees(builder.Configuration);
 // Writers only (the inbox for webhooks, the outbox for email). The worker runs the queue processors.
 builder.Services.AddFreesideMessaging();
 builder.Services.AddFreesidePaymentRails();
+builder.Services.RefuseStoreProvisioningKey();
 builder.Services.AddFreesideDataProtection(builder.Configuration);
 builder.Services.AddFreesideAccounts();
 builder.Services.AddFreesideAuthentication();

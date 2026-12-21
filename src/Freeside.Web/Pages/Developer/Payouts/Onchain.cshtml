@@ -1,0 +1,63 @@
+@page "/developer/payouts/onchain"
+@model OnchainModel
+@{
+    ViewData["Title"] = "On-chain payout key";
+}
+<h1>On-chain payout key</h1>
+
+<p>
+  Buyers who pay on-chain pay your own wallet directly. Freeside needs only your wallet's
+  <strong>public</strong> account key (an xpub, zpub or output descriptor) to give every order a fresh address.
+  Never paste a private key or seed words.
+</p>
+
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+
+@if (Model.Submitted)
+{
+  <p role="status">Key received. Its watch-only store is being set up; it appears below when it's ready.</p>
+}
+
+@if (Model.Preview is { } preview)
+{
+  <h2>Check these addresses</h2>
+  <p>Open your wallet's receive addresses and confirm these are the first @preview.Addresses.Count. If any differ, don't submit.</p>
+  <p>Type: @(preview.ScriptType == Freeside.Infrastructure.Payouts.OnchainScriptType.P2wpkh ? "native SegWit (bc1q…)" : "Taproot (bc1p…)") · Key ID <code>@preview.KeyId</code></p>
+  <ol start="0" data-testid="preview">
+    @foreach (var address in preview.Addresses)
+    {
+      <li><code>@address</code></li>
+    }
+  </ol>
+  <form method="post" asp-page-handler="Submit">
+    <input type="hidden" name="Key" value="@Model.Key">
+    <button type="submit">They match: submit this key</button>
+  </form>
+}
+else
+{
+  <form method="post" asp-page-handler="Preview">
+    <label for="key">Account xpub, zpub or descriptor</label>
+    <textarea id="key" name="Key" rows="3" cols="80" autocomplete="off" autocapitalize="off" spellcheck="false" required></textarea>
+    <button type="submit">Show my addresses</button>
+  </form>
+}
+
+<h2>Your on-chain stores</h2>
+@if (Model.Stores.Count == 0)
+{
+  <p>None yet. A storefront can't go live without one.</p>
+}
+else
+{
+  <ul data-testid="stores">
+    @foreach (var store in Model.Stores)
+    {
+      <li>Key ID <code>@store.KeyId</code>, @store.ScriptType, added @store.CreatedAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)</li>
+    }
+  </ul>
+}
+<p>Which key checkout uses is set when you sign your payout config.</p>

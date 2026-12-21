@@ -25,6 +25,14 @@ public sealed class BtcpayOptions
     /// </summary>
     public string? ApiKey { get; set; }
 
+    /// <summary>
+    /// PLACEHOLDER(btcpay-provisioning-key): a second Greenfield key, of the same BTCPay user, with
+    /// only <c>btcpay.store.canmodifystoresettings</c>, used to create developers' watch-only stores
+    /// (#83). It can change any store's xpub, so only the worker holds it: the web host refuses to
+    /// start with it set (project.md P4).
+    /// </summary>
+    public string? ProvisioningApiKey { get; set; }
+
     /// <summary>The Tor client sidecar's SOCKS5 endpoint, for example <c>socks5://127.0.0.1:9050</c>.</summary>
     public string? SocksProxy { get; set; }
 
@@ -71,6 +79,11 @@ internal sealed class BtcpayOptionsValidator(IOptions<BitcoinOptions> bitcoin) :
             if (options.Stores.Count > 0)
             {
                 failures.Add("Btcpay:Stores needs Btcpay:BaseUrl.");
+            }
+
+            if (!string.IsNullOrEmpty(options.ProvisioningApiKey))
+            {
+                failures.Add("Btcpay:ProvisioningApiKey needs Btcpay:BaseUrl.");
             }
 
             return Result(failures);

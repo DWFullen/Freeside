@@ -21,6 +21,7 @@ public static class WorkerServices
         services.AddFreesideDatabase();
         services.AddFreesideQueueProcessors();
         services.AddFreesidePaymentRails();
+        services.AddFreesideStoreProvisioning();
         services.AddFreesideDataProtection(configuration);
         services.AddFreesideEmail();
         services.AddHostedService<StartupLogger>();

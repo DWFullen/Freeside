@@ -19,6 +19,18 @@ public sealed class PaymentOptions
     public Dictionary<string, RailOptions> Rails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public StrikeOptions Strike { get; set; } = new();
+
+    /// <summary>
+    /// <c>Fake</c> (regtest only) for <see cref="Fakes.FakeRateSource"/>, or unset: no rate source,
+    /// so checkout is refused until #90 adds the real one.
+    /// </summary>
+    public string? RateAdapter { get; set; }
+
+    /// <summary>
+    /// <c>Fake</c> (regtest only) reads payout rails without the P4 signature check, or unset: no
+    /// plan source, so checkout is refused until #87 adds signed payout configs.
+    /// </summary>
+    public string? PayoutPlanAdapter { get; set; }
 }
 
 public sealed class BreakerOptions
@@ -95,6 +107,14 @@ internal sealed class PaymentOptionsValidator : IValidateOptions<PaymentOptions>
         if (!string.IsNullOrEmpty(options.Strike.Adapter) && options.Strike.Adapter != StrikeOptions.FakeAdapter)
         {
             failures.Add($"Payments:Strike:Adapter must be '{StrikeOptions.FakeAdapter}' or unset. The real Strike adapter doesn't exist yet (docs/plans/placeholders.md, strike-api).");
+        }
+
+        foreach (var (key, value) in new[] { ("RateAdapter", options.RateAdapter), ("PayoutPlanAdapter", options.PayoutPlanAdapter) })
+        {
+            if (!string.IsNullOrEmpty(value) && value != StrikeOptions.FakeAdapter)
+            {
+                failures.Add($"Payments:{key} must be '{StrikeOptions.FakeAdapter}' or unset; the real one doesn't exist yet.");
+            }
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

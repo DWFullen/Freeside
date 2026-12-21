@@ -10,6 +10,9 @@ internal sealed class RailInvoiceRecordConfiguration : IEntityTypeConfiguration<
 {
     public const string TableName = "rail_invoices";
 
+    /// <summary>Room for a BOLT11 invoice with routing hints.</summary>
+    public const int MaxDestinationLength = 4096;
+
     public void Configure(EntityTypeBuilder<RailInvoiceRecord> entity)
     {
         entity.ToTable(TableName, t =>
@@ -31,6 +34,7 @@ internal sealed class RailInvoiceRecordConfiguration : IEntityTypeConfiguration<
         entity.Property(r => r.Amount)
             .HasConversion(new ValueConverter<MilliSats, long>(amount => amount.Value, value => new MilliSats(value)))
             .HasColumnName("amount_msat");
+        entity.Property(r => r.Destination).HasMaxLength(MaxDestinationLength);
         entity.Property(r => r.ReviewReason).HasMaxLength(LedgerEntry.MaxNameLength);
         entity.Property(r => r.CorrelationId).HasMaxLength(LedgerEntry.MaxIdLength);
         entity.Property(r => r.CreatedAt).HasDefaultValueSql("now()");

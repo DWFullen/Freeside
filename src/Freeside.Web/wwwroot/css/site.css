@@ -31,3 +31,12 @@ input[type="email"] {
 [role="alert"] {
   color: #a40000;
 }
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+figure svg {
+  max-width: 100%;
+  height: auto;
+}

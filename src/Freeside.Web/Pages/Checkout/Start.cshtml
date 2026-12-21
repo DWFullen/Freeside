@@ -1,0 +1,46 @@
+@page "/checkout/{developer}/{title}"
+@model Freeside.Web.Pages.Checkout.StartModel
+@using Freeside.Core.Catalog
+@{
+    ViewData["Title"] = $"Buy {Model.TitleName}";
+    var price = Model.Price;
+}
+<h1>Buy @Model.TitleName</h1>
+<p>by @Model.DeveloperName</p>
+
+@if (price is null || price.Kind == PriceKind.Free)
+{
+  <p>This title is free.</p>
+}
+else
+{
+  <p>
+    @if (price.Kind == PriceKind.Fixed)
+    {
+      <text>Price: <strong data-testid="price">@price.Amount</strong></text>
+    }
+    else
+    {
+      <text>Pay what you want: at least <strong>@price.Amount</strong>, suggested <strong>@price.Suggested</strong></text>
+    }
+  </p>
+
+  @if (Model.Error is not null)
+  {
+    <p role="alert">@Model.Error</p>
+  }
+
+  <form method="post">
+    @if (price.Kind == PriceKind.PayWhatYouWant)
+    {
+      <label for="Offer">Your price (@(price.Unit == PriceUnit.UsdCents ? "US cents" : "sats"))</label>
+      <input id="Offer" name="Offer" type="number" min="@price.Amount!.Value.Value" step="1" value="@(Model.Offer ?? price.Suggested?.Value)" required>
+    }
+    <label for="UsState">US state (two letters)</label>
+    <input id="UsState" name="UsState" maxlength="2" autocomplete="address-level1" value="@Model.UsState" required>
+    <label for="Zip">ZIP code</label>
+    <input id="Zip" name="Zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="postal-code" value="@Model.Zip" required>
+    <p>Freeside sells only to buyers in the US for now. We keep your state and ZIP for sales tax and nothing else.</p>
+    <button type="submit">Pay with bitcoin</button>
+  </form>
+}

@@ -40,7 +40,7 @@ public sealed class FakeStrikeRail(TimeProvider time) : IPaymentRail, IFakeServi
             var id = Guid.NewGuid().ToString("N");
             var invoice = new RailInvoice(
                 new RailInvoiceRef(Id, request.Account, id),
-                $"lnbcrt-fake-{id}",
+                $"lnbcrt1fake{id}", // Shaped like BOLT11 (bech32 characters only) so it fits a payment URI; no wallet can pay it.
                 request.Amount,
                 time.GetUtcNow() + InvoiceLifetime);
             _invoices[id] = new Entry(invoice, RailInvoiceState.New);

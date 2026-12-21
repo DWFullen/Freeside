@@ -83,6 +83,12 @@ jobs:
       - name: Apply migrations to the stack's app database
         run: make regtest-migrate
 
+      # The checkout test (#91) drives Chromium, as the passkey test does in build-test.
+      - name: Install Chromium for Playwright
+        run: |
+          dotnet build --no-restore -c Release tests/Freeside.Regtest.Tests
+          pwsh tests/Freeside.Regtest.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+
       - name: Smoke test
         run: make regtest-test
 

@@ -382,6 +382,7 @@ The user's direction: self-serve, judged automatically against platform standard
 | D15 | Age checks: **self-attestation plus adult-share monitoring**; verified checks before nearing any state threshold |
 | D9 | Store name **Freeside**, parent company **Sprawl** (§1) |
 | D20 | BTCPay Server runs on the **operator's Start9 node**, not in Azure; no BTCPay VM (ADR 0013, 2026-09-30) |
+| D16 | `docs/instructions/payments.md` accepted: signed payout configs with a salted hash committed to relays, NIP-05 pin checked at checkout with no failover on failure, an insert-only identifier binding, any developer-controlled HTTPS host for developers without a domain, `freeside-watch` monitoring, failover timing (2026-12-21) |
 | D21 | The app reaches BTCPay over a **Tor onion service**, through a Tor client sidecar; StartTunnel is the fallback if Tor is too slow, Cloudflare Tunnel is rejected. Signet BTCPay for dev and UAT runs on a machine the operator controls ([#132](https://github.com/DWFullen/Freeside/issues/132), ADR 0013, 2026-09-30) |
 
 ### 9.2 Open
@@ -393,7 +394,6 @@ The user's direction: self-serve, judged automatically against platform standard
 | D18 | Register `freeside.games` and `freesidegames.com`, and choose the canonical host. It also becomes the permanent Lightning Login host (§3.3). Optional: a parent domain | User | Now |
 | D19 | Trademark clearance for FREESIDE and the parent name (classes 9, 35, 41, 42), with Fallout and SPRAWL as known associations; check social handles | Counsel + user | Before public use of the name |
 | D17 | Draft the published content standards: quality bar, excluded categories if any, mature and adult tagging, how the standards can change (public notice + ADR, P10) | User + Claude | Before onboarding opens |
-| D16 | Write `docs/instructions/payments.md`: signed payout config format, NIP-05 pinning (and what happens for developers without a domain), relay-published commitments, a developer-side monitoring tool, rail priority and circuit breaker | Claude | Phase 1 |
 
 ---
 

@@ -1,0 +1,65 @@
+@page "/library"
+@model Freeside.Web.Pages.Library.IndexModel
+@using Freeside.Core.Catalog
+@{
+    ViewData["Title"] = "Your library";
+}
+<h1>Your library</h1>
+<p>Everything here is yours to download and keep. The installers run offline, with no account or client.</p>
+
+@if (Model.Titles.Count == 0)
+{
+  <p data-testid="empty">@(Model.SignedIn || Model.GuestClaims > 0 ? "Nothing here yet. Purchases appear once their payment is confirmed." : "Sign in, or enter a claim code from a purchase, to see your titles.")</p>
+}
+
+@foreach (var title in Model.Titles)
+{
+  <section data-testid="title" data-title-id="@title.TitleId">
+    <h2>@title.Name</h2>
+    <p>by @title.DeveloperName</p>
+    @if (title.Frozen)
+    {
+      <p role="status" data-testid="frozen">Downloads are paused while a refund or payment review finishes. You still own this title.</p>
+    }
+
+    @if (title.Builds.Count == 0)
+    {
+      <p>No installers yet.</p>
+    }
+    else
+    {
+      <table>
+        <thead><tr><th>OS</th><th>Version</th><th>File</th><th>Size</th><th>SHA-256</th></tr></thead>
+        <tbody>
+          @foreach (var build in title.Builds)
+          {
+            <tr data-testid="build">
+              <td>@(build.Os == BuildOs.MacOS ? "macOS" : build.Os.ToString())</td>
+              <td>@build.Version</td>
+              <td>@build.FileName</td>
+              <td>@Freeside.Web.Pages.Library.IndexModel.Size(build.SizeBytes)</td>
+              <td><code class="wrap">@build.Sha256</code></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+}
+
+<h2>Bought without signing in?</h2>
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+<form method="post" asp-page-handler="Claim">
+  <label for="ClaimCode">Claim code</label>
+  <input id="ClaimCode" name="ClaimCode" autocomplete="off" spellcheck="false" required>
+  <button type="submit">Open</button>
+</form>
+@if (Model.GuestClaims > 0)
+{
+  <form method="post" asp-page-handler="Forget">
+    <button type="submit">Forget claim codes on this device</button>
+  </form>
+}

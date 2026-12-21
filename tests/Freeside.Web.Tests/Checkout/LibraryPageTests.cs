@@ -1,0 +1,174 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Freeside.Core.Catalog;
+using Freeside.Core.Payments;
+using Freeside.Core.Payments.Fakes;
+using Freeside.Infrastructure.Payments;
+using Freeside.Infrastructure.Tests;
+using Freeside.Web.Tests.Accounts;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Freeside.Web.Tests.Checkout;
+
+/// <summary>
+/// The library (#100; project.md P3): what a buyer owns stays theirs whatever happens to the title
+/// or developer; frozen copies show as frozen and revoked ones go; guests open theirs with a
+/// claim code.
+/// </summary>
+[Collection(nameof(AuthServicesGroup))]
+public sealed partial class LibraryPageTests(AuthServices services)
+{
+    private static readonly Uri _library = new("/library", UriKind.Relative);
+
+    private static readonly Dictionary<string, string?> _fakes = new()
+    {
+        ["Payments:Strike:Adapter"] = "Fake",
+        ["Payments:RateAdapter"] = "Fake",
+        ["Payments:PayoutPlanAdapter"] = "Fake",
+    };
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_guest_opens_their_library_with_the_claim_code_and_sees_every_installer()
+    {
+        await using var factory = new AuthWebFactory(services, _fakes);
+        using var client = factory.CreateClient();
+        var (title, code) = await BuyAsync(factory, client);
+        var titleId = await CheckoutSeed.TitleIdAsync(services.AppConnectionString, title);
+        await CheckoutSeed.AddBuildAsync(services.AppConnectionString, titleId, BuildOs.Windows, "1.0.0");
+        await CheckoutSeed.AddBuildAsync(services.AppConnectionString, titleId, BuildOs.Linux, "1.0.0");
+
+        using var fresh = factory.CreateClient();
+        Assert.Contains("data-testid=\"empty\"", await fresh.GetStringAsync(_library, Ct), StringComparison.Ordinal);
+
+        using var claimed = await PostAsync(fresh, "Claim", ("ClaimCode", code!));
+        Assert.Equal(HttpStatusCode.Redirect, claimed.StatusCode);
+        var html = await fresh.GetStringAsync(_library, Ct);
+
+        Assert.Contains(title.Name, html, StringComparison.Ordinal);
+        Assert.Equal(2, Regex.Count(html, "data-testid=\"build\""));
+        Assert.DoesNotContain(code!, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_wrong_claim_code_opens_nothing()
+    {
+        await using var factory = new AuthWebFactory(services, _fakes);
+        using var client = factory.CreateClient();
+
+        using var response = await PostAsync(client, "Claim", ("ClaimCode", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("match a purchase", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.DoesNotContain("freeside-library=", string.Join(';', response.Headers.TryGetValues("Set-Cookie", out var c) ? c : []), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("delist")]
+    [InlineData("pause")]
+    [InlineData("close")]
+    public async Task Nothing_the_developer_or_store_does_removes_a_title_from_a_library(string what)
+    {
+        await using var factory = new AuthWebFactory(services, _fakes);
+        using var client = factory.CreateClient();
+        await SignedIn.AccountAsync(services, client);
+        var (title, _) = await BuyAsync(factory, client);
+        var titleId = await CheckoutSeed.TitleIdAsync(services.AppConnectionString, title);
+        await CheckoutSeed.AddBuildAsync(services.AppConnectionString, titleId, BuildOs.MacOS, "2.1");
+
+        await using (var db = PostgresFixture.CreateContext(services.AppConnectionString))
+        {
+            var now = DateTimeOffset.UtcNow;
+            switch (what)
+            {
+                case "delist":
+                    db.Titles.Single(t => t.Id == titleId).Delist(now);
+                    break;
+                case "pause":
+                    // Also how unpaid fees stop a developer's sales (project.md §4.4).
+                    db.Developers.Single(d => d.Id == title.DeveloperId).Pause(now);
+                    break;
+                default:
+                    db.Developers.Single(d => d.Id == title.DeveloperId).Close(now);
+                    break;
+            }
+
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var html = await client.GetStringAsync(_library, Ct);
+        Assert.Contains(title.Name, html, StringComparison.Ordinal);
+        Assert.Contains("macOS", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-testid=\"frozen\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_frozen_copy_shows_as_frozen_and_a_revoked_one_is_gone()
+    {
+        await using var factory = new AuthWebFactory(services, _fakes);
+        using var client = factory.CreateClient();
+        await SignedIn.AccountAsync(services, client);
+        var (title, _) = await BuyAsync(factory, client);
+
+        await SetEntitlementAsync(title, "Frozen");
+        Assert.Contains("data-testid=\"frozen\"", await client.GetStringAsync(_library, Ct), StringComparison.Ordinal);
+
+        await SetEntitlementAsync(title, "Revoked");
+        Assert.DoesNotContain(title.Name, await client.GetStringAsync(_library, Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_buyer_never_sees_another_buyers_titles()
+    {
+        await using var factory = new AuthWebFactory(services, _fakes);
+        using var buyer = factory.CreateClient();
+        await SignedIn.AccountAsync(services, buyer);
+        var (title, _) = await BuyAsync(factory, buyer);
+
+        using var other = factory.CreateClient();
+        await SignedIn.AccountAsync(services, other);
+
+        Assert.DoesNotContain(title.Name, await other.GetStringAsync(_library, Ct), StringComparison.Ordinal);
+    }
+
+    private async Task SetEntitlementAsync(CheckoutSeed.SeededTitle title, string status) =>
+        await PostgresFixture.ExecuteAsync(services.Postgres.SuperuserConnectionString,
+            "UPDATE entitlements SET status = @status FROM titles WHERE titles.id = entitlements.title_id AND titles.developer_id = @developer",
+            ("status", status), ("developer", title.DeveloperId));
+
+    /// <summary>Checks out a new title and settles it on the fake Strike rail. Returns the claim code for a guest.</summary>
+    private async Task<(CheckoutSeed.SeededTitle Title, string? ClaimCode)> BuyAsync(AuthWebFactory factory, HttpClient client)
+    {
+        var title = await CheckoutSeed.ListedTitleAsync(services.AppConnectionString, PriceAmount.Usd(500));
+        var token = await LoginLinkTests.AntiforgeryTokenAsync(client, title.StartPage);
+        using (var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["UsState"] = "TX",
+            ["Zip"] = "78701",
+            ["__RequestVerificationToken"] = token,
+        }))
+        using (var started = await client.PostAsync(title.StartPage, form, Ct))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, started.StatusCode);
+        }
+
+        var pay = await client.GetStringAsync(new Uri("/checkout/pay", UriKind.Relative), Ct);
+        var code = ClaimCode().Match(pay) is { Success: true } match ? match.Groups[1].Value : null;
+        var invoice = await CheckoutSeed.LatestInvoiceAsync(services.AppConnectionString, title.DeveloperId);
+        factory.Services.GetServices<IPaymentRail>().OfType<FakeStrikeRail>().Single().Settle(invoice);
+        using var scope = factory.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<PaymentService>().RefreshAsync(invoice, "test", null, Ct);
+        return (title, code);
+    }
+
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string handler, params (string Name, string Value)[] fields)
+    {
+        var token = await LoginLinkTests.AntiforgeryTokenAsync(client, _library);
+        using var form = new FormUrlEncodedContent(fields.Select(f => KeyValuePair.Create(f.Name, f.Value)).Append(KeyValuePair.Create("__RequestVerificationToken", token)));
+        return await client.PostAsync(new Uri($"/library?handler={handler}", UriKind.Relative), form, Ct);
+    }
+
+    [GeneratedRegex("<code>([A-Za-z0-9_-]{43})</code>")]
+    private static partial Regex ClaimCode();
+}

@@ -37,6 +37,22 @@ internal static class CheckoutSeed
         }
     }
 
+    public static async Task<Guid> AddBuildAsync(string connectionString, Guid titleId, BuildOs os, string version)
+    {
+        await using var db = PostgresFixture.CreateContext(connectionString);
+        var sha = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        var build = new Build(Guid.NewGuid(), titleId, os, version, sha, 123_456_789, $"game-{version}-{os}.zip".ToLowerInvariant(), DateTimeOffset.UtcNow);
+        db.Builds.Add(build);
+        await db.SaveChangesAsync();
+        return build.Id;
+    }
+
+    public static async Task<Guid> TitleIdAsync(string connectionString, SeededTitle title)
+    {
+        await using var db = PostgresFixture.CreateContext(connectionString);
+        return db.Titles.Where(t => t.DeveloperId == title.DeveloperId && t.Slug == title.Slug).Select(t => t.Id).Single();
+    }
+
     public static async Task<RailInvoiceRef> LatestInvoiceAsync(string connectionString, Guid developerId)
     {
         await using var connection = new NpgsqlConnection(connectionString);

@@ -32,6 +32,16 @@
           "Newtonsoft.Json": "13.0.4"
         }
       },
+      "BTCPayServer.Lightning.Common": {
+        "type": "Direct",
+        "requested": "[1.7.2, )",
+        "resolved": "1.7.2",
+        "contentHash": "jQzP/EACSP3lTAGQ0NB4pOMKpw7J+rjoaNoUqSva+MpikxES6WNlNP3+DTp3drLcsAJ7cZyGFJs/Bqltr6qwtA==",
+        "dependencies": {
+          "NBitcoin": "10.0.9",
+          "Newtonsoft.Json": "13.0.3"
+        }
+      },
       "EFCore.NamingConventions": {
         "type": "Direct",
         "requested": "[10.0.1, )",
@@ -140,15 +150,6 @@
         "contentHash": "R5iW7mH0EXdl3wqLQ7qglFQXl5JPGmmYXxDxKFT/TraCw6yRhlt5/G3NCc0Wb98P2P3lRZEI8lqF3BY0m9RkNA==",
         "dependencies": {
           "Azure.Core": "1.54.0"
-        }
-      },
-      "BTCPayServer.Lightning.Common": {
-        "type": "Transitive",
-        "resolved": "1.7.2",
-        "contentHash": "jQzP/EACSP3lTAGQ0NB4pOMKpw7J+rjoaNoUqSva+MpikxES6WNlNP3+DTp3drLcsAJ7cZyGFJs/Bqltr6qwtA==",
-        "dependencies": {
-          "NBitcoin": "10.0.9",
-          "Newtonsoft.Json": "13.0.3"
         }
       },
       "Humanizer.Core": {

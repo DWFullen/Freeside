@@ -1139,6 +1139,55 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Payments.Lnurl.LnurlInvoiceRecord", b =>
+                {
+                    b.Property<string>("PaymentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("payment_hash")
+                        .IsFixedLength();
+
+                    b.Property<string>("Account")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("account");
+
+                    b.Property<long>("AmountMsat")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_msat");
+
+                    b.Property<string>("Bolt11")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("bolt11");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("VerifyUrl")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("verify_url");
+
+                    b.HasKey("PaymentHash")
+                        .HasName("pk_lnurl_invoices");
+
+                    b.ToTable("lnurl_invoices", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_lnurl_invoices_amount_msat", "amount_msat > 0");
+
+                            t.HasCheckConstraint("ck_lnurl_invoices_payment_hash", "payment_hash ~ '^[0-9a-f]{64}$'");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Payments.RailInvoiceRecord", b =>
                 {
                     b.Property<long>("Id")

@@ -39,7 +39,7 @@ public sealed class BtcpaySecrecyTests
 
         // The startup network check reaches BTCPay first, and logs that it can't.
         await host.StartAsync(TestContext.Current.CancellationToken);
-        var rail = Assert.Single(host.Services.GetServices<IPaymentRail>());
+        var rail = Assert.Single(host.Services.GetServices<IPaymentRail>(), r => r.Id == RailId.BtcpayOnchain);
         var ex = await Assert.ThrowsAsync<RailUnavailableException>(() =>
             rail.GetAsync(new RailInvoiceRef(RailId.BtcpayOnchain, "store-1", "inv1"), TestContext.Current.CancellationToken));
         await host.StopAsync(TestContext.Current.CancellationToken);

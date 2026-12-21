@@ -3,6 +3,7 @@ using Freeside.Core.Messaging;
 using Freeside.Core.Payments;
 using Freeside.Infrastructure.Orders;
 using Freeside.Infrastructure.Payments.Btcpay;
+using Freeside.Infrastructure.Payments.Lnurl;
 using Freeside.Infrastructure.Payouts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -57,6 +58,8 @@ public static class PaymentRailServiceCollectionExtensions
         services.AddSingleton<IPaymentRail>(provider => provider.GetRequiredService<BtcpayOnchainRail>());
         services.AddHostedService<BtcpayNetworkGuard>();
 
+        services.AddLnurlRail();
+
         // On-chain payout key intake (#83). The web host only parses and queues.
         services.TryAddScoped<OnchainPayoutIntake>();
         return services;
@@ -74,6 +77,15 @@ public static class PaymentRailServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>Worker only: polls open LUD-21 invoices (#93).</summary>
+    public static IServiceCollection AddFreesideLnurlPolling(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<LnurlVerifyPoller>();
+        services.AddHostedService(provider => provider.GetRequiredService<LnurlVerifyPoller>());
+        return services;
+    }
+
     /// <summary>
     /// The web host's half of the rule that only the worker holds the provisioning key (project.md
     /// P4): fails at startup when <c>Btcpay:ProvisioningApiKey</c> is set.
@@ -84,6 +96,41 @@ public static class PaymentRailServiceCollectionExtensions
         services.AddOptions<BtcpayOptions>().Validate(
             options => string.IsNullOrEmpty(options.ProvisioningApiKey),
             "Btcpay:ProvisioningApiKey must not be set on the web host: only the worker creates stores (project.md P4).");
+        return services;
+    }
+
+    /// <summary>
+    /// The LUD-21 Lightning backup rail (#93): needs no platform credentials, only outbound HTTPS
+    /// to developers' providers, through the SSRF guard. Needs the database and Bitcoin options.
+    /// </summary>
+    internal static IServiceCollection AddLnurlRail(this IServiceCollection services)
+    {
+        services.AddOptions<LnurlOptions>()
+            .BindConfiguration(LnurlOptions.SectionName)
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LnurlOptions>, LnurlOptionsValidator>());
+        services.AddHttpClient(LnurlVerifyRail.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(provider =>
+            {
+                var lnurl = provider.GetRequiredService<IOptionsMonitor<LnurlOptions>>();
+                return new SocketsHttpHandler
+                {
+                    // LNURL forbids nothing here, but a redirect could lead past the address guard's intent.
+                    AllowAutoRedirect = false,
+                    UseProxy = false,
+                    ConnectCallback = OutboundAddressGuard.Connect(() => lnurl.CurrentValue.AllowLoopback),
+                    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                };
+            })
+            .ConfigureHttpClient((provider, client) =>
+                client.Timeout = provider.GetRequiredService<IOptionsMonitor<LnurlOptions>>().CurrentValue.RequestTimeout)
+
+            // Verify URLs can carry provider tokens; don't log request URLs.
+            .RemoveAllLoggers();
+        services.TryAddSingleton<LnurlVerifyRail>();
+        services.AddSingleton<IPaymentRail>(provider => provider.GetRequiredService<LnurlVerifyRail>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IInboxHandler, LnurlVerifyInboxHandler>());
+
         return services;
     }
 }

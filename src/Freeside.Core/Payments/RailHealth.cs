@@ -10,23 +10,38 @@ public enum BreakerState
     /// <summary>Off: checkout fails over to the developer's next rail (project.md §4.2, P8).</summary>
     Open = 2,
 
-    /// <summary>The cooldown has passed: requests go through as trials, and enough successes close it.</summary>
+    /// <summary>The cooldown has passed: one trial at a time goes through, and enough successes close it.</summary>
     HalfOpen = 3,
 }
 
+/// <summary>A breaker opened or closed (payments.md §8.4). Recorded in the ledger by the host.</summary>
+public sealed record BreakerTransition(RailId Rail, BreakerState From, BreakerState To, string Reason, DateTimeOffset At);
+
 /// <summary>
 /// Circuit breakers for each rail, platform-wide, and rails turned off for one developer
-/// (project.md §4.2, failover). Held in memory, so each process keeps its own state.
+/// (project.md §4.2, failover; payments.md §8). Held in memory, so each process keeps its own state
+/// (payments.md §8.3).
+/// <list type="bullet">
+/// <item>Opens after <see cref="BreakerOptions.FailureThreshold"/> failures in a row, or at once
+/// on an authentication failure.</item>
+/// <item>Waits a cooldown that doubles after each failed trial, up to
+/// <see cref="BreakerOptions.MaxCooldown"/>, then lets <b>one</b> trial through at a time
+/// (<see cref="TryAcquire"/>); other checkouts skip the rail meanwhile.</item>
+/// <item>Closes after <see cref="BreakerOptions.SuccessThreshold"/> successful trials in a row.</item>
+/// </list>
 /// </summary>
 public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions> options)
 {
+    private const int _maxPendingTransitions = 1_000;
+
     private readonly Lock _lock = new();
     private readonly Dictionary<RailId, Breaker> _breakers = [];
     private readonly Dictionary<(string DeveloperId, RailId Rail), DateTimeOffset> _rejections = [];
+    private readonly Queue<BreakerTransition> _transitions = new();
 
     public BreakerState GetState(RailId rail)
     {
-        if (options.CurrentValue.Rails.TryGetValue(rail.Value, out var settings) && settings.Disabled)
+        if (IsKilled(rail))
         {
             return BreakerState.Open;
         }
@@ -37,7 +52,44 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
         }
     }
 
+    /// <summary>Whether new payment requests may be tried on the rail at all (not open, not killed, not held).</summary>
     public bool IsAvailable(RailId rail) => GetState(rail) != BreakerState.Open;
+
+    /// <summary>
+    /// Takes the right to send one payment request to the rail. Always granted while closed; while
+    /// half-open, granted to one caller at a time. Every grant must end in
+    /// <see cref="RecordSuccess"/>, <see cref="RecordFailure"/> or <see cref="Abandon"/>.
+    /// </summary>
+    public bool TryAcquire(RailId rail)
+    {
+        if (IsKilled(rail))
+        {
+            return false;
+        }
+
+        lock (_lock)
+        {
+            switch (StateOf(rail))
+            {
+                case BreakerState.Closed:
+                    return true;
+                case BreakerState.HalfOpen when !Get(rail).TrialInFlight:
+                    Get(rail).TrialInFlight = true;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+
+    /// <summary>Ends a grant that tested nothing, for example the rail rejected one developer's account.</summary>
+    public void Abandon(RailId rail)
+    {
+        lock (_lock)
+        {
+            Get(rail).TrialInFlight = false;
+        }
+    }
 
     /// <summary>Why the rail is held open, if it is (see <see cref="Hold"/>).</summary>
     public string? HeldBecause(RailId rail)
@@ -53,6 +105,7 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
         lock (_lock)
         {
             var breaker = Get(rail);
+            breaker.TrialInFlight = false;
             switch (StateOf(rail))
             {
                 case BreakerState.Closed:
@@ -62,6 +115,8 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
                     breaker.OpenedAt = null;
                     breaker.Failures = 0;
                     breaker.Successes = 0;
+                    breaker.FailedTrials = 0;
+                    Transition(rail, BreakerState.HalfOpen, BreakerState.Closed, $"{options.CurrentValue.Breaker.SuccessThreshold} successful trials");
                     break;
             }
         }
@@ -72,14 +127,34 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
         lock (_lock)
         {
             var breaker = Get(rail);
+            breaker.TrialInFlight = false;
             breaker.Failures++;
-            if (kind == RailFailureKind.Authentication
-                || StateOf(rail) == BreakerState.HalfOpen
-                || breaker.Failures >= options.CurrentValue.Breaker.FailureThreshold)
+            var state = StateOf(rail);
+            if (state == BreakerState.Open && breaker.OpenedAt is not null)
             {
-                breaker.OpenedAt = time.GetUtcNow();
-                breaker.Successes = 0;
+                return; // Already open (a late answer from before it opened).
             }
+
+            if (state == BreakerState.HalfOpen)
+            {
+                breaker.FailedTrials++;
+                Open(breaker, rail, BreakerState.HalfOpen, $"trial failed ({Describe(kind)})");
+            }
+            else if (kind == RailFailureKind.Authentication || breaker.Failures >= options.CurrentValue.Breaker.FailureThreshold)
+            {
+                Open(breaker, rail, BreakerState.Closed, kind == RailFailureKind.Authentication
+                    ? "credentials refused"
+                    : $"{breaker.Failures} failures in a row");
+            }
+        }
+    }
+
+    /// <summary>How long the open rail waits before its next trial (payments.md §8.3).</summary>
+    public TimeSpan CooldownOf(RailId rail)
+    {
+        lock (_lock)
+        {
+            return Cooldown(Get(rail).FailedTrials);
         }
     }
 
@@ -133,6 +208,51 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
         }
     }
 
+    /// <summary>Takes the breaker transitions recorded since the last call, oldest first.</summary>
+    public IReadOnlyList<BreakerTransition> DrainTransitions()
+    {
+        lock (_lock)
+        {
+            var drained = _transitions.ToList();
+            _transitions.Clear();
+            return drained;
+        }
+    }
+
+    private bool IsKilled(RailId rail) =>
+        options.CurrentValue.Rails.TryGetValue(rail.Value, out var settings) && settings.Disabled;
+
+    private void Open(Breaker breaker, RailId rail, BreakerState from, string reason)
+    {
+        breaker.OpenedAt = time.GetUtcNow();
+        breaker.Successes = 0;
+        Transition(rail, from, BreakerState.Open, $"{reason}; next trial in {Cooldown(breaker.FailedTrials)}");
+    }
+
+    private void Transition(RailId rail, BreakerState from, BreakerState to, string reason)
+    {
+        if (_transitions.Count >= _maxPendingTransitions)
+        {
+            _transitions.Dequeue();
+        }
+
+        _transitions.Enqueue(new BreakerTransition(rail, from, to, reason, time.GetUtcNow()));
+    }
+
+    private TimeSpan Cooldown(int failedTrials)
+    {
+        var breaker = options.CurrentValue.Breaker;
+        var cooldown = breaker.Cooldown;
+        for (var i = 0; i < failedTrials && cooldown < breaker.MaxCooldown; i++)
+        {
+            cooldown *= 2;
+        }
+
+        return cooldown < breaker.MaxCooldown ? cooldown : breaker.MaxCooldown;
+    }
+
+    private static string Describe(RailFailureKind kind) => kind == RailFailureKind.Authentication ? "credentials refused" : "error or timeout";
+
     private BreakerState StateOf(RailId rail)
     {
         if (!_breakers.TryGetValue(rail, out var breaker) || (breaker.OpenedAt is null && breaker.HeldBecause is null))
@@ -145,7 +265,7 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
             return BreakerState.Open;
         }
 
-        return time.GetUtcNow() - breaker.OpenedAt >= options.CurrentValue.Breaker.Cooldown
+        return time.GetUtcNow() - breaker.OpenedAt >= Cooldown(breaker.FailedTrials)
             ? BreakerState.HalfOpen
             : BreakerState.Open;
     }
@@ -166,6 +286,10 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
         public int Failures { get; set; }
 
         public int Successes { get; set; }
+
+        public int FailedTrials { get; set; }
+
+        public bool TrialInFlight { get; set; }
 
         public DateTimeOffset? OpenedAt { get; set; }
 

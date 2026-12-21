@@ -12,6 +12,9 @@ public sealed class PaymentOptions
 
     public BreakerOptions Breaker { get; set; } = new();
 
+    /// <summary>How long checkout keeps trying further rails before giving up (payments.md §8.3).</summary>
+    public TimeSpan CheckoutBudget { get; set; } = TimeSpan.FromSeconds(20);
+
     /// <summary>Per-rail settings by rail ID, for example <c>Payments:Rails:strike:Disabled</c>.</summary>
     public Dictionary<string, RailOptions> Rails { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -25,6 +28,9 @@ public sealed class BreakerOptions
 
     /// <summary>How long an open breaker waits before letting a trial request through.</summary>
     public TimeSpan Cooldown { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>The cooldown doubles after each failed trial, up to this (payments.md §8.3).</summary>
+    public TimeSpan MaxCooldown { get; set; } = TimeSpan.FromMinutes(15);
 
     /// <summary>Consecutive successes, while half-open, that close the breaker.</summary>
     public int SuccessThreshold { get; set; } = 3;
@@ -69,6 +75,16 @@ internal sealed class PaymentOptionsValidator : IValidateOptions<PaymentOptions>
         if (breaker.Cooldown <= TimeSpan.Zero || breaker.AccountRejectionTtl <= TimeSpan.Zero)
         {
             failures.Add("Payments:Breaker:Cooldown and AccountRejectionTtl must be more than 0.");
+        }
+
+        if (breaker.MaxCooldown < breaker.Cooldown)
+        {
+            failures.Add("Payments:Breaker:MaxCooldown must not be less than Cooldown.");
+        }
+
+        if (options.CheckoutBudget <= TimeSpan.Zero || options.CheckoutBudget > TimeSpan.FromMinutes(1))
+        {
+            failures.Add("Payments:CheckoutBudget must be more than 0 and at most 1 minute.");
         }
 
         foreach (var rail in options.Rails.Keys.Where(key => !IsRailId(key)))

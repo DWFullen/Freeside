@@ -58,6 +58,9 @@ public sealed class RailHealthTests
         _health.RecordFailure(RailId.Strike, RailFailureKind.Transient);
         Assert.Equal(BreakerState.Open, _health.GetState(RailId.Strike));
 
+        // The failed trial doubled the cooldown.
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(BreakerState.Open, _health.GetState(RailId.Strike));
         _clock.Advance(TimeSpan.FromMinutes(1));
         _health.RecordSuccess(RailId.Strike);
         _health.RecordSuccess(RailId.Strike);
@@ -111,5 +114,69 @@ public sealed class RailHealthTests
 
         _clock.Advance(TimeSpan.FromHours(1));
         Assert.False(_health.IsRejected("dev-1", RailId.Strike));
+    }
+
+    [Fact]
+    public void The_cooldown_doubles_after_each_failed_trial_up_to_the_cap()
+    {
+        _health.RecordFailure(RailId.Strike, RailFailureKind.Authentication);
+        var waits = new List<double>();
+        for (var i = 0; i < 6; i++)
+        {
+            waits.Add(_health.CooldownOf(RailId.Strike).TotalMinutes);
+            _clock.Advance(_health.CooldownOf(RailId.Strike));
+            Assert.True(_health.TryAcquire(RailId.Strike));
+            _health.RecordFailure(RailId.Strike, RailFailureKind.Transient);
+        }
+
+        Assert.Equal([1, 2, 4, 8, 15, 15], waits);
+    }
+
+    [Fact]
+    public void Half_open_lets_one_trial_through_at_a_time()
+    {
+        _health.RecordFailure(RailId.Strike, RailFailureKind.Authentication);
+        Assert.False(_health.TryAcquire(RailId.Strike));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.True(_health.TryAcquire(RailId.Strike));
+        Assert.False(_health.TryAcquire(RailId.Strike));
+
+        _health.Abandon(RailId.Strike);
+        Assert.True(_health.TryAcquire(RailId.Strike));
+        _health.RecordSuccess(RailId.Strike);
+        Assert.True(_health.TryAcquire(RailId.Strike));
+    }
+
+    [Fact]
+    public void A_closed_rail_lets_everyone_through_and_the_kill_switch_no_one()
+    {
+        Assert.True(_health.TryAcquire(RailId.Strike));
+        Assert.True(_health.TryAcquire(RailId.Strike));
+
+        _options.CurrentValue.Rails["strike"] = new RailOptions { Disabled = true };
+        Assert.False(_health.TryAcquire(RailId.Strike));
+    }
+
+    [Fact]
+    public void Opening_and_closing_are_recorded_as_transitions()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            _health.RecordFailure(RailId.Strike, RailFailureKind.Transient);
+        }
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        for (var i = 0; i < 3; i++)
+        {
+            _health.RecordSuccess(RailId.Strike);
+        }
+
+        var transitions = _health.DrainTransitions();
+        Assert.Equal(
+            [(BreakerState.Closed, BreakerState.Open), (BreakerState.HalfOpen, BreakerState.Closed)],
+            transitions.Select(t => (t.From, t.To)));
+        Assert.StartsWith("3 failures in a row", transitions[0].Reason, StringComparison.Ordinal);
+        Assert.Empty(_health.DrainTransitions());
     }
 }

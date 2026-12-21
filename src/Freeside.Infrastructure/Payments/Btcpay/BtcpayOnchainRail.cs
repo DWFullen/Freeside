@@ -148,9 +148,9 @@ internal sealed class BtcpayOnchainRail(
     {
         try
         {
-            var result = await call(clients.Create()).ConfigureAwait(false);
-            health.RecordSuccess(Id);
-            return result;
+            // Checkout (CheckoutRails) counts successes and failures of invoice creation toward the
+            // breaker (payments.md §8.3). A refused key opens it at once from any call.
+            return await call(clients.Create()).ConfigureAwait(false);
         }
         catch (GreenfieldAPIException ex) when (ex.HttpCode is 401 or 403)
         {
@@ -166,13 +166,11 @@ internal sealed class BtcpayOnchainRail(
         {
             // Not wrapped: its message can name the host, which is a secret (ADR 0013).
             BtcpayLog.Unreachable(logger, ex.HttpRequestError, (int?)ex.StatusCode);
-            health.RecordFailure(Id, RailFailureKind.Transient);
             throw new RailUnavailableException(Id, RailFailureKind.Transient, $"BTCPay is unreachable ({ex.HttpRequestError}).");
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             BtcpayLog.TimedOut(logger);
-            health.RecordFailure(Id, RailFailureKind.Transient);
             throw new RailUnavailableException(Id, RailFailureKind.Transient, "BTCPay didn't answer within the request timeout.");
         }
     }

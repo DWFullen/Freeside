@@ -136,7 +136,7 @@ services:
   # reaches BTCPay as http://btcpay:49392 through it, which only works if the
   # proxy does the DNS, as Tor does for .onion addresses. Config: socks-proxy.cfg.
   socks-proxy:
-    image: 3proxy/3proxy:1.0.0@sha256:b7098c1b2e92078575d2f0baec9ba8a77b53e984c02dcec63019f5586264124a
+    image: 3proxy/3proxy:1.0.5@sha256:25e5f85dc5b5bb8ad2dea1d657ff8310071fec46e47dc43a59b60f3b1ca2143b
     volumes:
       - ./socks-proxy.cfg:/etc/3proxy/3proxy.cfg:ro
     ports:

@@ -1,8 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- The account tests need Docker (Testcontainers: Postgres and Mailpit). The passkey test also
+       needs Chromium for Playwright (README, "Build and test"). -->
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="Testcontainers" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
     <ProjectReference Include="..\..\src\Freeside.Web\Freeside.Web.csproj" />
+    <ProjectReference Include="..\..\src\Freeside.Worker\Freeside.Worker.csproj" />
+  </ItemGroup>
+
+  <!-- The same database setup as the Infrastructure tests: bootstrap roles, non-superuser migrator. -->
+  <ItemGroup>
+    <Compile Include="..\Freeside.Infrastructure.Tests\PostgresFixture.cs" Link="Accounts\PostgresFixture.cs" />
   </ItemGroup>
 
   <!-- Captured BTCPay webhooks (tests/Fixtures/README.md). -->

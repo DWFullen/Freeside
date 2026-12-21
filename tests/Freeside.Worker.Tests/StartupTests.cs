@@ -52,10 +52,25 @@ public sealed class StartupTests
         Assert.Contains("Database:ConnectionString", ex.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("signet", "DataProtection:KeyVaultKeyId", null, "DataProtection:KeyVaultKeyId is required")]
+    [InlineData("signet", "Email:Smtp:UseTls", "false", "Email:Smtp:UseTls must be true")]
+    [InlineData("regtest", "Email:Smtp:Host", null, "Email:Smtp:Host is required")]
+    [InlineData("regtest", "Email:From", "not an address", "Email:From is required")]
+    public async Task Worker_refuses_to_start_with_unsafe_email_or_key_settings(string network, string key, string? value, string message)
+    {
+        using var host = BuildHost(network, withDatabase: true, new() { [key] = value });
+
+        var ex = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains(message, ex.Message, StringComparison.Ordinal);
+    }
+
     // Same defaults as Program. The in-memory source is added last, so it overrides any ambient
     // Bitcoin__Network or Database__* environment variable (null values included). Signet uses
     // Entra, with a stand-in credential so nothing calls the managed identity endpoint.
-    private static IHost BuildHost(string? network, bool withDatabase)
+    private static IHost BuildHost(string? network, bool withDatabase, Dictionary<string, string?>? overrides = null)
     {
         var entra = network is not (null or "regtest");
         var builder = Host.CreateApplicationBuilder();
@@ -64,7 +79,13 @@ public sealed class StartupTests
             ["Bitcoin:Network"] = network,
             ["Database:ConnectionString"] = withDatabase ? (entra ? _entraConnection : _passwordConnection) : null,
             ["Database:Authentication"] = withDatabase ? (entra ? "EntraManagedIdentity" : "Password") : null,
+            ["DataProtection:KeyVaultKeyId"] = entra ? "https://unused.vault.azure.net/keys/data-protection" : null,
+            ["Email:From"] = "Freeside <no-reply@freeside.test>",
+            ["Email:Smtp:Host"] = "127.0.0.1",
+            ["Email:Smtp:Port"] = "1",
+            ["Email:Smtp:UseTls"] = entra ? "true" : "false",
         });
+        builder.Configuration.AddInMemoryCollection(overrides ?? []);
         builder.Services.AddKeyedSingleton<TokenCredential>(DatabaseServiceCollectionExtensions.TokenCredentialKey, new NoTokenCredential());
         WorkerServices.Configure(builder.Services, builder.Configuration);
         return builder.Build();

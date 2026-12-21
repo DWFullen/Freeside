@@ -47,8 +47,14 @@ jobs:
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project src/Freeside.Infrastructure --configuration Release --no-build
 
+      # The passkey test drives Chromium with a virtual authenticator. pwsh is on
+      # GitHub's Ubuntu runners; the script is the one Microsoft.Playwright ships.
+      - name: Install Chromium for Playwright
+        run: pwsh tests/Freeside.Web.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+
       # Regtest tests need the docker stack; the regtest job runs them. The
-      # Infrastructure tests start Postgres with Testcontainers (Docker is on the runner).
+      # Infrastructure and Web tests start Postgres (and Mailpit) with Testcontainers
+      # (Docker is on the runner).
       - name: Test
         run: dotnet test --no-build -c Release --filter-not-trait "Category=Regtest"
 

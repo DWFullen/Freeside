@@ -1,8 +1,10 @@
 using Freeside.Core.Bitcoin;
 using Freeside.Core.Payments;
+using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Database;
 using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Payments;
+using Freeside.Infrastructure.Security;
 
 namespace Freeside.Worker;
 
@@ -19,6 +21,8 @@ public static class WorkerServices
         services.AddFreesideDatabase();
         services.AddFreesideQueueProcessors();
         services.AddFreesidePaymentRails();
+        services.AddFreesideDataProtection(configuration);
+        services.AddFreesideEmail();
         services.AddHostedService<StartupLogger>();
         return services;
     }

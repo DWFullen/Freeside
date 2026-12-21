@@ -51,6 +51,42 @@ public sealed class StartupTests
         Assert.Contains("Database:ConnectionString", validation.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("regtest", "Auth:PublicOrigin", null, "Auth:PublicOrigin is required")]
+    [InlineData("regtest", "Auth:PublicOrigin", "https://localhost/account", "Auth:PublicOrigin is required")]
+    [InlineData("regtest", "Auth:Passkeys:ServerDomain", null, "Auth:Passkeys:ServerDomain is required")]
+    [InlineData("regtest", "Auth:Passkeys:ServerDomain", "example.test", "must be the host of Auth:PublicOrigin")]
+    [InlineData("signet", "Auth:PublicOrigin", "http://freeside.test", "must be https and not localhost")]
+    [InlineData("signet", "Auth:Passkeys:ServerDomain", "localhost", "must be the host of Auth:PublicOrigin")]
+    [InlineData("signet", "DataProtection:KeyVaultKeyId", null, "DataProtection:KeyVaultKeyId is required")]
+    [InlineData("signet", "DataProtection:KeyVaultKeyId", "http://unused.vault.azure.net/keys/k", "must be an https Key Vault key URL")]
+    public async Task Web_host_refuses_to_start_with_unsafe_auth_settings(string network, string key, string? value, string message)
+    {
+        await using var factory = new WebFactory(network, withDatabase: true, new() { [key] = value });
+
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        var validation = FindInChain<OptionsValidationException>(ex);
+        Assert.NotNull(validation);
+        Assert.Contains(message, validation.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task On_any_network_but_regtest_the_rp_id_cannot_be_localhost()
+    {
+        await using var factory = new WebFactory("signet", withDatabase: true, new()
+        {
+            ["Auth:PublicOrigin"] = "https://localhost",
+            ["Auth:Passkeys:ServerDomain"] = "localhost",
+        });
+
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        var validation = FindInChain<OptionsValidationException>(ex);
+        Assert.NotNull(validation);
+        Assert.Contains("can't be localhost", validation.Message, StringComparison.Ordinal);
+    }
+
     private static T? FindInChain<T>(Exception ex)
         where T : Exception => ex switch
         {
@@ -63,13 +99,12 @@ public sealed class StartupTests
     // Sets Bitcoin:Network and Database explicitly (nulls included) so ambient Bitcoin__Network
     // or Database__* environment variables can't leak into these tests. Nothing listens on port 1:
     // the host must start, and serve /healthz, without connecting to the database.
-    private sealed class WebFactory(string? network, bool withDatabase) : WebApplicationFactory<Program>
+    private sealed class WebFactory(string? network, bool withDatabase, Dictionary<string, string?>? overrides = null) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             var entra = network is not (null or "regtest");
-            builder.ConfigureAppConfiguration(config =>
-                config.AddInMemoryCollection(new Dictionary<string, string?>
+            var settings = new Dictionary<string, string?>
                 {
                     ["Bitcoin:Network"] = network,
                     ["Database:ConnectionString"] = withDatabase
@@ -78,7 +113,16 @@ public sealed class StartupTests
                             : "Host=127.0.0.1;Port=1;Database=freeside;Username=freeside_app_login;Password=unused"
                         : null,
                     ["Database:Authentication"] = withDatabase ? (entra ? "EntraManagedIdentity" : "Password") : null,
-                }));
+                    ["DataProtection:KeyVaultKeyId"] = entra ? "https://unused.vault.azure.net/keys/data-protection" : null,
+                    ["Auth:PublicOrigin"] = entra ? "https://freeside.test" : "https://localhost",
+                    ["Auth:Passkeys:ServerDomain"] = entra ? "freeside.test" : "localhost",
+                };
+            foreach (var (key, value) in overrides ?? [])
+            {
+                settings[key] = value;
+            }
+
+            builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(settings));
         }
     }
 }

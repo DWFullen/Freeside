@@ -1,0 +1,51 @@
+@page "/account"
+@model IndexModel
+@{
+    ViewData["Title"] = "Account";
+}
+<h1>Account</h1>
+
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+
+<p>Email: <span data-testid="email">@(Model.Email ?? "none")</span></p>
+
+<h2>Passkeys</h2>
+@if (Model.Passkeys.Count == 0)
+{
+  <p>No passkeys yet. Add one to sign in without waiting for an email.</p>
+}
+else
+{
+  <ul data-testid="passkeys">
+    @foreach (var passkey in Model.Passkeys)
+    {
+      <li>
+        @(passkey.Name ?? "Passkey"), added @passkey.CreatedAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+        @if (Model.CanRemovePasskeys)
+        {
+          <form method="post" asp-page-handler="RemovePasskey">
+            <input type="hidden" name="PasskeyId" value="@IndexModel.EncodeId(passkey.CredentialId)">
+            <button type="submit">Remove</button>
+          </form>
+        }
+      </li>
+    }
+  </ul>
+}
+
+<form method="post" asp-page-handler="AddPasskey" data-passkey="create" data-options-url="@Url.Page("/Account/Index", "PasskeyCreationOptions")">
+  <input type="hidden" name="CredentialJson">
+  <button type="submit">Add a passkey</button>
+  <p data-passkey-error role="alert" hidden></p>
+</form>
+
+<form method="post" asp-page-handler="SignOut">
+  <button type="submit">Sign out</button>
+</form>
+
+@section Scripts {
+  <script src="/js/passkeys.js"></script>
+}

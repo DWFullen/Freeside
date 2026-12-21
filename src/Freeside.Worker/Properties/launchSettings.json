@@ -4,10 +4,14 @@
     "Freeside.Worker": {
       "commandName": "Project",
       "environmentVariables": {
-        "DOTNET_ENVIRONMENT": "Development",
         "Bitcoin__Network": "regtest",
+        "DOTNET_ENVIRONMENT": "Development",
         "Database__Authentication": "Password",
         "Database__ConnectionString": "Host=127.0.0.1;Port=55432;Database=freeside;Username=freeside_app_login;Password=regtest-throwaway",
+        "Email__From": "Freeside <no-reply@freeside.localhost>",
+        "Email__Smtp__Host": "127.0.0.1",
+        "Email__Smtp__Port": "1025",
+        "Email__Smtp__UseTls": "false",
         "Fees__Collector__Adapter": "Fake",
         "Payments__Strike__Adapter": "Fake"
       }

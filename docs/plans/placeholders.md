@@ -38,7 +38,7 @@ Rules (`docs/plans/phase-0.md`, ADR 0012, ADR 0013):
 | `ach-provider` | ACH provider credentials and webhook secret (D12) | Key Vault secrets `ach-api-key`, `ach-webhook-secret` | `FakeFeeCollector` | ACH fee collection | 6 | yes |
 | `cloudflare-account-id` | Cloudflare account ID | GitHub variable → `TF_VAR_cloudflare_account_id` | None | R2 plan and apply | 9 | no |
 | `cloudflare-api-token` | A read-only and a read-write API token per environment | Ops Key Vault secrets `cloudflare-api-token-<env>-ro` and `-rw` → `CLOUDFLARE_API_TOKEN` in CI | None | R2 plan and apply | 9 | no |
-| `r2-s3-credentials` | R2 access key ID and secret per environment, created outside Terraform | App Key Vault secrets `r2-access-key-id`, `r2-secret-access-key` | `FakeArtifactStore` (local disk, Phase 1) | Downloads in Azure | 9 | no |
+| `r2-s3-credentials` | R2 access key ID and secret per environment, created outside Terraform | App Key Vault secrets `r2-access-key-id`, `r2-secret-access-key` | `FakeArtifactStore` (local disk, regtest only; `Artifacts:Adapter=Fake`) | Downloads in Azure | 9 | yes |
 
 ## Known for Phase 1 (not yet in code)
 

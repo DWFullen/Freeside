@@ -56,6 +56,8 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
 
     internal DbSet<LnurlInvoiceRecord> LnurlInvoices => Set<LnurlInvoiceRecord>();
 
+    internal DbSet<Artifacts.DownloadRecord> Downloads => Set<Artifacts.DownloadRecord>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

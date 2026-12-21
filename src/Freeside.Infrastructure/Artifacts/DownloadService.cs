@@ -1,0 +1,125 @@
+using Freeside.Core.Artifacts;
+using Freeside.Core.Orders;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Freeside.Infrastructure.Artifacts;
+
+public enum DownloadRefusal
+{
+    /// <summary>No entitlement to this build (or no such build): indistinguishable on purpose.</summary>
+    NotOwned = 1,
+
+    /// <summary>Owned, but frozen while a refund or review finishes.</summary>
+    Frozen = 2,
+
+    RateLimited = 3,
+
+    /// <summary>No artifact store is configured.</summary>
+    Unavailable = 4,
+}
+
+public sealed record DownloadDecision(Uri? Url, DownloadRefusal? Refusal);
+
+/// <summary>
+/// Hands out a build's download URL (#101; AGENTS.md §5.2) only to a holder with an active
+/// entitlement to its title and version. Each URL is logged against the entitlement, and an
+/// entitlement gets at most <see cref="ArtifactOptions.DownloadsPerHour"/> of them an hour.
+/// What the title or developer is doing now never matters (P3).
+/// </summary>
+public sealed partial class DownloadService(
+    FreesideDbContext db,
+    IServiceProvider services,
+    IOptionsMonitor<ArtifactOptions> options,
+    TimeProvider time,
+    ILogger<DownloadService> logger)
+{
+    public async Task<DownloadDecision> AuthorizeAsync(IReadOnlyCollection<EntitlementHolder> holders, Guid buildId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(holders);
+        var build = await db.Builds.AsNoTracking().SingleOrDefaultAsync(b => b.Id == buildId, cancellationToken).ConfigureAwait(false);
+        if (build is null || holders.Count == 0)
+        {
+            return new(null, DownloadRefusal.NotOwned);
+        }
+
+        var accounts = holders.Where(h => h.Kind == HolderKind.Account).Select(h => h.Id).ToList();
+        var tokens = holders.Where(h => h.Kind == HolderKind.ClaimToken).Select(h => h.Id).ToList();
+        var entitlements = await db.Entitlements.AsNoTracking()
+            .Where(e => e.TitleId == build.TitleId
+                && (e.VersionScope == OrderLine.AllVersions || e.VersionScope == build.Version)
+                && ((e.HolderKind == HolderKind.Account && accounts.Contains(e.HolderId))
+                    || (e.HolderKind == HolderKind.ClaimToken && tokens.Contains(e.HolderId))))
+            .Select(e => new { e.Id, e.Status })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var active = entitlements.Where(e => e.Status == EntitlementStatus.Active).Select(e => e.Id).ToList();
+        if (active.Count == 0)
+        {
+            return new(null, entitlements.Any(e => e.Status == EntitlementStatus.Frozen) ? DownloadRefusal.Frozen : DownloadRefusal.NotOwned);
+        }
+
+        if (services.GetService<IArtifactStore>() is not { } store)
+        {
+            LogNoStore(logger);
+            return new(null, DownloadRefusal.Unavailable);
+        }
+
+        var settings = options.CurrentValue;
+        var now = time.GetUtcNow();
+        var since = now - TimeSpan.FromHours(1);
+        var recent = await db.Downloads.AsNoTracking()
+            .Where(d => active.Contains(d.EntitlementId) && d.CreatedAt >= since)
+            .GroupBy(d => d.EntitlementId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        // Use the copy with the most room left, so buying twice never lowers the limit.
+        var entitlementId = active.OrderBy(id => recent.FirstOrDefault(r => r.Key == id)?.Count ?? 0).First();
+        if ((recent.FirstOrDefault(r => r.Key == entitlementId)?.Count ?? 0) >= settings.DownloadsPerHour)
+        {
+            LogRateLimited(logger, entitlementId);
+            return new(null, DownloadRefusal.RateLimited);
+        }
+
+        db.Downloads.Add(new DownloadRecord { EntitlementId = entitlementId, BuildId = build.Id, CreatedAt = now });
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        var url = await store.GetDownloadUrlAsync(new ArtifactRef(build.ArtifactSha256, build.FileName), settings.UrlLifetime, cancellationToken).ConfigureAwait(false);
+        return new(url, null);
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Download refused: no artifact store is configured (Artifacts:Adapter).")]
+    private static partial void LogNoStore(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Downloads for entitlement {EntitlementId} hit the hourly limit.")]
+    private static partial void LogRateLimited(ILogger logger, Guid entitlementId);
+}
+
+public static class ArtifactServiceCollectionExtensions
+{
+    /// <summary>
+    /// Downloads (#101): <see cref="DownloadService"/>, and the artifact store chosen by
+    /// <c>Artifacts:Adapter</c>. Requires the database and Data Protection.
+    /// </summary>
+    public static IServiceCollection AddFreesideArtifacts(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddOptions<ArtifactOptions>().BindConfiguration(ArtifactOptions.SectionName).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<ArtifactOptions>, ArtifactOptionsValidator>();
+        services.AddScoped<DownloadService>();
+        switch (configuration[$"{ArtifactOptions.SectionName}:Adapter"])
+        {
+            case ArtifactOptions.R2Adapter:
+                services.AddSingleton<IArtifactStore, R2ArtifactStore>();
+                break;
+            case ArtifactOptions.FakeAdapter:
+                Core.Fakes.FakeServiceCollectionExtensions.AddFake<IArtifactStore, FakeArtifactStore>(services);
+                services.AddSingleton(provider => (FakeArtifactStore)provider.GetRequiredService<IArtifactStore>());
+                break;
+        }
+
+        return services;
+    }
+}

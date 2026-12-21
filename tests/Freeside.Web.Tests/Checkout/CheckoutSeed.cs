@@ -47,6 +47,16 @@ internal static class CheckoutSeed
         return build.Id;
     }
 
+    /// <summary>A build whose artifact is <paramref name="sha256"/>, already in a store.</summary>
+    public static async Task<Guid> AddBuildAsync(string connectionString, Guid titleId, string version, string sha256, long size, string fileName)
+    {
+        await using var db = PostgresFixture.CreateContext(connectionString);
+        var build = new Build(Guid.NewGuid(), titleId, BuildOs.Linux, version, sha256, size, fileName, DateTimeOffset.UtcNow);
+        db.Builds.Add(build);
+        await db.SaveChangesAsync();
+        return build.Id;
+    }
+
     public static async Task<Guid> TitleIdAsync(string connectionString, SeededTitle title)
     {
         await using var db = PostgresFixture.CreateContext(connectionString);

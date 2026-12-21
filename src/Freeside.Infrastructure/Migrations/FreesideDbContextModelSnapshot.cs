@@ -836,6 +836,39 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Artifacts.DownloadRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("BuildId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("build_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("EntitlementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entitlement_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_downloads");
+
+                    b.HasIndex("BuildId")
+                        .HasDatabaseName("ix_downloads_build_id");
+
+                    b.HasIndex("EntitlementId", "CreatedAt")
+                        .HasDatabaseName("ix_downloads_entitlement_id_created_at");
+
+                    b.ToTable("downloads", (string)null);
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Messaging.InboxRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -1596,6 +1629,23 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_receipts_orders_order_id");
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Artifacts.DownloadRecord", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Build", null)
+                        .WithMany()
+                        .HasForeignKey("BuildId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_downloads_builds_build_id");
+
+                    b.HasOne("Freeside.Core.Orders.Entitlement", null)
+                        .WithMany()
+                        .HasForeignKey("EntitlementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_downloads_entitlements_entitlement_id");
                 });
 
             modelBuilder.Entity("Freeside.Infrastructure.Payouts.OnchainPayoutStore", b =>

@@ -1,12 +1,14 @@
 using Freeside.Core.Bitcoin;
 using Freeside.Core.Payments;
 using Freeside.Infrastructure.Accounts;
+using Freeside.Infrastructure.Artifacts;
 using Freeside.Infrastructure.Database;
 using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Payments;
 using Freeside.Infrastructure.Security;
 using Freeside.Web.Accounts;
 using Freeside.Web.Checkout;
+using Freeside.Web.Library;
 using Freeside.Web.Payments;
 using Freeside.Web.Security;
 
@@ -21,6 +23,7 @@ builder.Services.AddFreesideFees(builder.Configuration);
 builder.Services.AddFreesideMessaging();
 builder.Services.AddFreesidePaymentRails();
 builder.Services.AddFreesideCheckout(builder.Configuration);
+builder.Services.AddFreesideArtifacts(builder.Configuration);
 builder.Services.RefuseStoreProvisioningKey();
 builder.Services.AddFreesideDataProtection(builder.Configuration);
 builder.Services.AddFreesideAccounts();
@@ -49,6 +52,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/healthz");
 app.MapBtcpayWebhooks();
 app.MapCheckoutStatus();
+app.MapFakeArtifacts();
 app.MapRazorPages();
 
 app.Run();

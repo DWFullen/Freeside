@@ -12,6 +12,8 @@
     <PackageVersion Include="BTCPayServer.Client" Version="2.4.4" />
     <!-- BOLT11 parsing for the LUD-21 rail (#93). Already a dependency of BTCPayServer.Client. -->
     <PackageVersion Include="BTCPayServer.Lightning.Common" Version="1.7.2" />
+    <!-- Presigned GETs for build downloads from Cloudflare R2, which speaks S3 (#101, ADR 0004). -->
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <!-- QR codes for checkout (#91): MIT, no dependencies, renders SVG server-side so the page needs no script for it. -->
     <PackageVersion Include="QRCoder" Version="1.9.0" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />

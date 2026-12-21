@@ -11,6 +11,15 @@ internal static class SecurityHeaders
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
         "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
+    /// <summary>
+    /// The policy for a page whose forms may redirect to <paramref name="origin"/> as well: browsers
+    /// check <c>form-action</c> on the redirect after a submit, too.
+    /// </summary>
+    public static string ContentSecurityPolicyAllowingFormRedirectTo(Uri? origin) =>
+        origin is null
+            ? ContentSecurityPolicy
+            : ContentSecurityPolicy.Replace("form-action 'self'", $"form-action 'self' {origin.GetLeftPart(UriPartial.Authority)}", StringComparison.Ordinal);
+
     public static IServiceCollection AddFreesideSecurityHeaders(this IServiceCollection services) =>
         services.AddHsts(options =>
         {

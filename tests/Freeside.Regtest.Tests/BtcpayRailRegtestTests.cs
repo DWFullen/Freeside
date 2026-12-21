@@ -86,7 +86,7 @@ public sealed class BtcpayRailRegtestTests(RegtestStoreFixture stack) : IClassFi
     {
         using var host = BuildRailHost(Settings(RegtestStack.BtcpayUrl.ToString(), proxy: null, "unused-webhook-secret-0001"));
         await host.StartAsync(Ct);
-        var rail = host.Services.GetServices<IPaymentRail>().Single();
+        var rail = host.Services.GetServices<IPaymentRail>().Single(r => r.Id == RailId.BtcpayOnchain);
         var invoice = await rail.CreateAsync(new PaymentRequestSpec(stack.StoreId, "order-cancel", new MilliSats(50_000_000), "corr-cancel"), Ct);
 
         await rail.CancelAsync(invoice.Ref, Ct);
@@ -102,7 +102,7 @@ public sealed class BtcpayRailRegtestTests(RegtestStoreFixture stack) : IClassFi
         using var host = BuildRailHost(Settings(RegtestStack.BtcpayUrlBehindProxy, RegtestStack.SocksProxy, "unused-webhook-secret-0001"));
         await host.StartAsync(Ct);
         Assert.Null(host.Services.GetRequiredService<RailHealth>().HeldBecause(RailId.BtcpayOnchain));
-        var rail = host.Services.GetServices<IPaymentRail>().Single();
+        var rail = host.Services.GetServices<IPaymentRail>().Single(r => r.Id == RailId.BtcpayOnchain);
 
         var invoice = await rail.CreateAsync(new PaymentRequestSpec(stack.StoreId, "order-proxy", new MilliSats(50_000_000), "corr-proxy"), Ct);
         var snapshot = await rail.GetAsync(invoice.Ref, Ct);
@@ -117,7 +117,7 @@ public sealed class BtcpayRailRegtestTests(RegtestStoreFixture stack) : IClassFi
     {
         using var host = BuildRailHost(Settings(RegtestStack.BtcpayUrlBehindProxy, proxy: null, "unused-webhook-secret-0001"));
         await host.StartAsync(Ct);
-        var rail = host.Services.GetServices<IPaymentRail>().Single();
+        var rail = host.Services.GetServices<IPaymentRail>().Single(r => r.Id == RailId.BtcpayOnchain);
 
         var ex = await Assert.ThrowsAsync<RailUnavailableException>(() =>
             rail.CreateAsync(new PaymentRequestSpec(stack.StoreId, "order-proxy", new MilliSats(50_000_000), "corr-proxy"), Ct));

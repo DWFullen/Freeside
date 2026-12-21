@@ -77,15 +77,6 @@
         "resolved": "2.7.0",
         "contentHash": "U+12df8UEWHgBi04YVf/Lgi2dy3SItlIYvHjjEVa/BngCQIzDCDRBk50DDByCfDvSbe5pRNFr3b7UrVK2kMcLw=="
       },
-      "BTCPayServer.Lightning.Common": {
-        "type": "Transitive",
-        "resolved": "1.7.2",
-        "contentHash": "jQzP/EACSP3lTAGQ0NB4pOMKpw7J+rjoaNoUqSva+MpikxES6WNlNP3+DTp3drLcsAJ7cZyGFJs/Bqltr6qwtA==",
-        "dependencies": {
-          "NBitcoin": "10.0.9",
-          "Newtonsoft.Json": "13.0.3"
-        }
-      },
       "Docker.DotNet.Enhanced": {
         "type": "Transitive",
         "resolved": "4.3.3",
@@ -686,6 +677,7 @@
           "Azure.Extensions.AspNetCore.DataProtection.Keys": "[1.6.5, )",
           "Azure.Identity": "[1.21.0, )",
           "BTCPayServer.Client": "[2.4.4, )",
+          "BTCPayServer.Lightning.Common": "[1.7.2, )",
           "EFCore.NamingConventions": "[10.0.1, )",
           "Freeside.Core": "[1.0.0, )",
           "Microsoft.AspNetCore.DataProtection.EntityFrameworkCore": "[10.0.16, )",
@@ -725,6 +717,16 @@
           "BTCPayServer.Lightning.Common": "1.7.2",
           "NBitcoin": "10.0.10",
           "Newtonsoft.Json": "13.0.4"
+        }
+      },
+      "BTCPayServer.Lightning.Common": {
+        "type": "CentralTransitive",
+        "requested": "[1.7.2, )",
+        "resolved": "1.7.2",
+        "contentHash": "jQzP/EACSP3lTAGQ0NB4pOMKpw7J+rjoaNoUqSva+MpikxES6WNlNP3+DTp3drLcsAJ7cZyGFJs/Bqltr6qwtA==",
+        "dependencies": {
+          "NBitcoin": "10.0.9",
+          "Newtonsoft.Json": "13.0.3"
         }
       },
       "EFCore.NamingConventions": {

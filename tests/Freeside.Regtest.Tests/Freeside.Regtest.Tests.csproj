@@ -21,4 +21,10 @@
     <ProjectReference Include="..\..\src\Freeside.Worker\Freeside.Worker.csproj" />
   </ItemGroup>
 
+  <!-- Every regtest class shares one chain, one BTCPay and one app database
+       (with one job queue): a block mined or a job leased by one class changes
+       what the others see, so the classes run one at a time. -->
+  <ItemGroup>
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

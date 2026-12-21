@@ -27,4 +27,4 @@ _To be written._
 
 ## Open items
 
-Pending D16: `docs/instructions/payments.md` (config format, developers without a domain, relay commitments, developer-side monitoring).
+Pending D16: the draft in [`docs/instructions/payments.md`](../instructions/payments.md) covers the config format, developers without a domain, relay commitments and developer-side monitoring. This ADR is written out once D16 is accepted.

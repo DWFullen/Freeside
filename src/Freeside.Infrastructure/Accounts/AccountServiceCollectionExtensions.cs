@@ -69,6 +69,7 @@ public static class AccountServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>());
         services.TryAddSingleton<IEmailSender, SmtpEmailSender>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, LoginLinkEmailHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, Payments.RailSwitchedEmailHandler>());
         return services;
     }
 }

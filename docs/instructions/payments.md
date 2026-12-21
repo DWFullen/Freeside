@@ -284,13 +284,13 @@ The payload's `priority` lists (§3.1) are the order `RailSelector` tries. *Defa
 
 | Parameter | Value | Config key | In code today |
 |---|---|---|---|
-| Strike invoice-create timeout | 5 s | `Payments:Rails:strike:Timeout` | No |
-| BTCPay invoice-create timeout | 15 s (Tor adds latency, ADR 0013) | `Payments:Rails:btcpay-onchain:Timeout` | No |
-| LNURL callback timeout | 5 s | `Payments:Rails:lnurl-verify:Timeout` | No |
-| Checkout budget across all rails | 20 s; stop trying further rails after it | `Payments:CheckoutBudget` | No |
+| Strike invoice-create timeout | 5 s | `Payments:Rails:strike:Timeout` | No (the real Strike adapter, D8) |
+| BTCPay invoice-create timeout | 15 s (Tor adds latency, ADR 0013) | `Btcpay:RequestTimeout` | Partly: one 60 s timeout for every call; at checkout the 20 s budget cuts it short |
+| LNURL callback timeout | 5 s | `Lnurl:RequestTimeout` | Yes (#93) |
+| Checkout budget across all rails | 20 s; stop trying further rails after it | `Payments:CheckoutBudget` | Yes (#95) |
 | Failures that open the breaker | 3 in a row | `Payments:Breaker:FailureThreshold` | Yes, 3 |
-| Cooldown before a trial | 1 min, doubling on each failed trial, capped at 15 min | `Payments:Breaker:Cooldown`, `MaxCooldown` | Fixed 1 min |
-| Trials while half-open | 1 at a time; other checkouts skip the rail | | No limit |
+| Cooldown before a trial | 1 min, doubling on each failed trial, capped at 15 min | `Payments:Breaker:Cooldown`, `MaxCooldown` | Yes (#95) |
+| Trials while half-open | 1 at a time; other checkouts skip the rail | | Yes (#95) |
 | Successes that close the breaker | 3 in a row | `Payments:Breaker:SuccessThreshold` | Yes, 3 |
 | Account rejection lasts | 1 h, then retried | `Payments:Breaker:AccountRejectionTtl` | Yes, 1 h |
 | Kill switch | `Payments:Rails:<id>:Disabled = true` | | Yes |
@@ -312,12 +312,13 @@ The payload's `priority` lists (§3.1) are the order `RailSelector` tries. *Defa
 
 ### 8.5 Gaps between this spec and the code
 
-These are follow-ups for the implementing PRs, not part of this document's change:
+Closed by #93 and #95 (2026-12-21): exponential cooldown and a single half-open trial, the checkout budget, `lnurl-verify` failures counted per developer, and ledger rows for breaker transitions (`rail.breaker`) and route switches (`rail.route`). Checkout's failover lives in `CheckoutRails`; rails report only refused credentials themselves, and checkout counts the rest.
 
-- Per-rail timeouts and the checkout budget (`PaymentOptions` has none).
-- Exponential cooldown and a single half-open trial (`RailHealth` uses a fixed cooldown and lets every request through while half-open).
-- `lnurl-verify` failures counted per developer instead of per rail.
-- Ledger rows for breaker transitions and failover switches (`project.md` §8 requires them; `RailHealth` doesn't write any).
+Still open:
+
+- Per-rail invoice-create timeouts under `Payments:Rails:<id>:Timeout` (BTCPay and LNURL have their own settings; Strike waits for its real adapter, D8).
+- The kill switch is configuration, so its ledger row with operator identity needs the operator console.
+- The status-page entry for a breaker open more than 5 minutes (the `Critical` log line is the ops alert until then).
 - `DeveloperRailPlan` built from a verified payload (today it is built by callers).
 
 ---

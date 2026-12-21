@@ -78,6 +78,15 @@ public sealed class FakeStrikeRail(TimeProvider time) : IPaymentRail, IFakeServi
         }
     }
 
+    /// <summary>Undoes <see cref="RejectAccount"/>.</summary>
+    public void AllowAccount(string account)
+    {
+        lock (_lock)
+        {
+            _rejectedAccounts.Remove(account);
+        }
+    }
+
     /// <summary>Makes every call to create an invoice fail, as when Strike is down.</summary>
     public void SetUnavailable(bool unavailable)
     {

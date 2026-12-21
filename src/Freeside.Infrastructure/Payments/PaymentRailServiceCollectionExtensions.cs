@@ -49,6 +49,8 @@ public static class PaymentRailServiceCollectionExtensions
 
         services.TryAddSingleton<BtcpayClientFactory>();
         services.TryAddScoped<PaymentService>();
+        services.TryAddScoped<CheckoutRails>();
+        services.AddHostedService<RailHealthRecorder>();
 
         // Orders follow their payments inside the payment's transaction (project.md §4.5).
         services.TryAddScoped<OrderService>();

@@ -7,6 +7,8 @@
       "applicationUrl": "http://localhost:5080",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
+        "Auth__Passkeys__ServerDomain": "localhost",
+        "Auth__PublicOrigin": "http://localhost:5080",
         "Bitcoin__Network": "regtest",
         "Database__Authentication": "Password",
         "Database__ConnectionString": "Host=127.0.0.1;Port=55432;Database=freeside;Username=freeside_app_login;Password=regtest-throwaway",

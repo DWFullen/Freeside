@@ -217,6 +217,8 @@ public sealed class BtcpayWebhookEndpointTests : IAsyncDisposable
                 ["Bitcoin:Network"] = "regtest",
                 ["Database:ConnectionString"] = "Host=127.0.0.1;Port=1;Database=freeside;Username=freeside_app_login;Password=unused",
                 ["Database:Authentication"] = "Password",
+                ["Auth:PublicOrigin"] = "https://localhost",
+                ["Auth:Passkeys:ServerDomain"] = "localhost",
                 ["Btcpay:BaseUrl"] = "http://127.0.0.1:1/",
                 ["Btcpay:ApiKey"] = "test-key",
                 ["Btcpay:StartupCheckTimeout"] = "00:00:01",

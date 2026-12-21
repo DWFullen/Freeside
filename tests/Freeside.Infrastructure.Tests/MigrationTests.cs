@@ -15,6 +15,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
         Assert.Contains(applied, m => m.EndsWith("_InitialLedger", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddWorkQueues", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddRailInvoices", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddAccounts", StringComparison.Ordinal));
         Assert.False(await PostgresFixture.ScalarAsync<bool>(postgres.SuperuserConnectionString,
             $"SELECT rolsuper FROM pg_roles WHERE rolname = '{PostgresFixture.MigratorLogin}'"));
     }
@@ -33,6 +34,10 @@ public sealed class MigrationTests(PostgresFixture postgres)
     [InlineData("inbox_messages")]
     [InlineData("outbox_messages")]
     [InlineData("rail_invoices")]
+    [InlineData("users")]
+    [InlineData("user_passkeys")]
+    [InlineData("data_protection_keys")]
+    [InlineData("login_links")]
     public async Task Tables_are_owned_by_the_migrator_role(string table) =>
         Assert.Equal("freeside_migrator", await PostgresFixture.ScalarAsync<string>(postgres.SuperuserConnectionString,
             $"SELECT tableowner FROM pg_tables WHERE tablename = '{table}'"));

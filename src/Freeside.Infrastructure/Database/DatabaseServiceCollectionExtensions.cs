@@ -4,6 +4,7 @@ using Freeside.Core.Ledger;
 using Freeside.Core.Persistence;
 using Freeside.Infrastructure.Ledger;
 using Freeside.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -45,6 +46,8 @@ public static class DatabaseServiceCollectionExtensions
             () => provider.GetRequiredKeyedService<TokenCredential>(TokenCredentialKey),
             provider.GetService<ILoggerFactory>()));
 
+        // Identity's tables at schema version 3 (passkeys), in every host that opens the context.
+        services.Configure<IdentityOptions>(FreesideDbContextOptions.ConfigureIdentityStores);
         services.AddDbContextPool<FreesideDbContext>((provider, builder) =>
             FreesideDbContextOptions.Configure(builder, provider.GetRequiredService<NpgsqlDataSource>()));
 

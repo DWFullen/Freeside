@@ -1,0 +1,19 @@
+@page "/account/login/confirm"
+@model ConfirmModel
+@{
+    ViewData["Title"] = "Sign in";
+}
+@if (Model.Failed)
+{
+  <h1>This link doesn't work</h1>
+  <p role="alert">It has expired or has already been used. Links work once, for 15 minutes.</p>
+  <p><a href="/account/login">Get a new link</a></p>
+}
+else
+{
+  <h1>Sign in to Freeside</h1>
+  <form method="post">
+    <input type="hidden" name="Token" value="@Model.Token">
+    <button type="submit">Sign in</button>
+  </form>
+}

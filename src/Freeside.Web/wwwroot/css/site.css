@@ -1,0 +1,33 @@
+body {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 2rem;
+}
+
+form {
+  margin: 1rem 0;
+}
+
+label,
+input {
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+input[type="email"] {
+  width: 100%;
+  max-width: 24rem;
+  padding: 0.4rem;
+}
+
+[role="alert"] {
+  color: #a40000;
+}

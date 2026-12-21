@@ -1,9 +1,13 @@
 using Freeside.Core.Bitcoin;
 using Freeside.Core.Payments;
+using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Database;
 using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Payments;
+using Freeside.Infrastructure.Security;
+using Freeside.Web.Accounts;
 using Freeside.Web.Payments;
+using Freeside.Web.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,13 +16,31 @@ builder.Services.AddFreesideDatabase();
 builder.Services.AddFreesidePayments(builder.Configuration);
 builder.Services.AddFreesideFees(builder.Configuration);
 
-// Writers only (the inbox for webhooks). The worker runs the queue processors.
+// Writers only (the inbox for webhooks, the outbox for email). The worker runs the queue processors.
 builder.Services.AddFreesideMessaging();
 builder.Services.AddFreesidePaymentRails();
+builder.Services.AddFreesideDataProtection(builder.Configuration);
+builder.Services.AddFreesideAccounts();
+builder.Services.AddFreesideAuthentication();
+builder.Services.AddFreesideSecurityHeaders();
+builder.Services.AddFreesideHttps(builder.Configuration);
 builder.Services.AddRazorPages();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+
+app.UseFreesideHttps();
+app.UseFreesideSecurityHeaders();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.UseStaticFiles();
+app.UseRouting();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Liveness only. Readiness checks (database, BTCPay) arrive with those dependencies.
 app.MapHealthChecks("/healthz");

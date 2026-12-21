@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>@(ViewData["Title"] is string title ? $"{title} · Freeside" : "Freeside")</title>
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+  <header>
+    <a href="/">Freeside</a>
+    <nav>
+      @if (User.Identity?.IsAuthenticated == true)
+      {
+        <a href="/account">Account</a>
+      }
+      else
+      {
+        <a href="/account/login">Sign in</a>
+      }
+    </nav>
+  </header>
+  <main>
+    @RenderBody()
+  </main>
+  @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

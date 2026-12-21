@@ -4,15 +4,19 @@
        Migrations live here and are applied by `dotnet ef` or a migration
        bundle, never at app startup (docs/plans/phase-0.md, PR 4). -->
   <ItemGroup>
+    <!-- Identity (accounts, passkeys) and Data Protection: shared framework, plus their EF stores. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Azure.Extensions.AspNetCore.DataProtection.Keys" />
     <PackageReference Include="Azure.Identity" />
     <!-- The BTCPay rail: the official Greenfield client, and NBitcoin to check addresses. -->
     <PackageReference Include="BTCPayServer.Client" />
     <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
-    <!-- Direct, so projects referencing this one get 10.0.12 and not the provider's minimum. -->
+    <!-- Direct, so projects referencing this one get 10.0.16 and not the provider's minimum. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
-    <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="NBitcoin" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <ProjectReference Include="..\Freeside.Core\Freeside.Core.csproj" />
@@ -27,6 +31,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Database\bootstrap-roles.sql" LogicalName="Freeside.Infrastructure.Database.bootstrap-roles.sql" />
     <InternalsVisibleTo Include="Freeside.Infrastructure.Tests" />
+    <InternalsVisibleTo Include="Freeside.Web.Tests" />
   </ItemGroup>
 
 </Project>

@@ -1,13 +1,26 @@
 using Freeside.Core.Ledger;
+using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Payments;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Freeside.Infrastructure;
 
-public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> options) : DbContext(options)
+/// <summary>
+/// The app database. Accounts use Identity's user tables (no roles) at schema version 3, which
+/// adds passkeys; the version comes from <c>IdentityOptions.Stores</c>, which
+/// <c>AddFreesideDatabase</c> and <see cref="FreesideDbContextOptions"/> both set.
+/// </summary>
+public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> options)
+    : IdentityUserContext<FreesideUser, Guid>(options), IDataProtectionKeyContext
 {
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+
+    /// <summary>Data Protection's key ring, shared by Web and Worker (encrypted with a Key Vault key outside regtest).</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     internal DbSet<JobRecord> Jobs => Set<JobRecord>();
 
@@ -17,6 +30,27 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
 
     internal DbSet<RailInvoiceRecord> RailInvoices => Set<RailInvoiceRecord>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(FreesideDbContext).Assembly);
+    internal DbSet<LoginLinkRecord> LoginLinks => Set<LoginLinkRecord>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<FreesideUser>(user =>
+        {
+            user.ToTable("users");
+
+            // Unique in the database, not only in Identity's validator, so two concurrent sign-ups
+            // for one address can't make two accounts.
+            user.HasIndex(u => u.NormalizedEmail).IsUnique().HasFilter("normalized_email IS NOT NULL").HasDatabaseName("ux_users_normalized_email");
+            user.HasIndex(u => u.NormalizedUserName).HasDatabaseName("ux_users_normalized_user_name");
+        });
+        builder.Entity<IdentityUserClaim<Guid>>().ToTable("user_claims");
+        builder.Entity<IdentityUserLogin<Guid>>().ToTable("user_logins");
+        builder.Entity<IdentityUserToken<Guid>>().ToTable("user_tokens");
+        builder.Entity<IdentityUserPasskey<Guid>>().ToTable("user_passkeys");
+        builder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
+
+        builder.ApplyConfigurationsFromAssembly(typeof(FreesideDbContext).Assembly);
+    }
 }

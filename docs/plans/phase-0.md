@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Scope | `project.md` §10, Phase 0: IaC (Azure + R2), CI/CD, regtest harness, auth (email + passkey), ledger schema, `IPaymentRail` |
-| Status | Approved 2026-09-27. PR 0 and PR 1 merged in #1 (2026-09-28), PR 2 in #131 (2026-09-29), PR 3 in #133 (2026-09-30), PR 4 in #134 (2026-09-30), PR 5 in #136 (2026-09-30). PR 6a in #138 (2026-10-21), PR 6b in progress |
+| Status | Approved 2026-09-27. PR 0 and PR 1 merged in #1 (2026-09-28), PR 2 in #131 (2026-09-29), PR 3 in #133 (2026-09-30), PR 4 in #134 (2026-09-30), PR 5 in #136 (2026-09-30). PR 6a in #138 (2026-10-21), PR 6b in #176 (2026-12-21). PR 7 in progress |
 | Related | [ADR 0012](../adr/0012-terraform-avm-state-backend.md), [ADR 0013](../adr/0013-btcpay-on-operator-start9-node.md), [`placeholders.md`](placeholders.md) |
 | Tracking | GitHub issues: [#22 Phase 0](https://github.com/DWFullen/Freeside/issues/22), [#2 Open decisions](https://github.com/DWFullen/Freeside/issues/2), [#23 ADRs](https://github.com/DWFullen/Freeside/issues/23), [#24 Phase 1](https://github.com/DWFullen/Freeside/issues/24). Each PR below has its own issue |
 
@@ -49,7 +49,7 @@ Every PR builds and passes its tests on its own. PRs land in order unless the de
 | 4 | [#31](https://github.com/DWFullen/Freeside/issues/31) | Data layer, money types, append-only ledger | yes (Testcontainers) | 1 | Done ([#134](https://github.com/DWFullen/Freeside/pull/134)) |
 | 5 | [#32](https://github.com/DWFullen/Freeside/issues/32) | Inbox/outbox + Postgres job queue | yes | 4 | Done ([#136](https://github.com/DWFullen/Freeside/pull/136)) |
 | 6 | [#33](https://github.com/DWFullen/Freeside/issues/33) | `IPaymentRail`, `RailSelector`, BTCPay adapter, fakes | yes | 3, 5 | In progress |
-| 7 | [#34](https://github.com/DWFullen/Freeside/issues/34) | Auth: email login link + passkeys | yes | 5 | Planned |
+| 7 | [#34](https://github.com/DWFullen/Freeside/issues/34) | Auth: email login link + passkeys | yes | 5 | In progress |
 | 8a | [#35](https://github.com/DWFullen/Freeside/issues/35) | Terraform bootstrap + Terraform CI + `setup.sh` | no | 2 | Planned |
 | 8b | [#36](https://github.com/DWFullen/Freeside/issues/36) | Azure: network, observability, Key Vault, ACR, Postgres | no | 8a | Planned |
 | 8c | [#37](https://github.com/DWFullen/Freeside/issues/37) | Azure: Container Apps, Front Door + WAF, quarantine storage + Defender | no | 8b | Planned |
@@ -256,6 +256,13 @@ Split in two (R10). **PR 6a, payments domain** (`Freeside.Core.Payments`, `Frees
   - Strict CSP, HSTS, `Referrer-Policy: no-referrer`, `__Host-` cookies, antiforgery.
   - Data Protection keys live in Postgres, protected by a Key Vault key outside regtest.
 - **Tests:** WebApplicationFactory + Testcontainers + Mailpit for the link flow. Playwright with a Chromium virtual authenticator for passkeys.
+- **As built:**
+  - .NET moved to 10.0.16 (SDK 10.0.405): 10.0.12 has a passkey resource-exhaustion CVE (CVE-2026-136581) that the NuGet audit fails the build on.
+  - The outbox payload for the email is encrypted with Data Protection and expires with the link, so the outbox never holds a usable token or a readable address.
+  - Login links are built from `Auth:PublicOrigin`, never the Host header, and passkeys accept only that origin.
+  - `users.normalized_email` is unique in the database, not only in Identity's validator.
+  - Forwarded headers (`Http:TrustForwardedHeaders`) are off until PR 8c sets them for the ingress; until then the per-IP rate limit would see the ingress's address.
+- **Follow-ups:** a scheduled purge of old `login_links` rows (today they're purged when new links are requested); passkey-first sign-up without an email; rate-limit state shared across instances.
 - **Invariants:** 8, 10.
 
 ### PR 8a: Terraform bootstrap + CI

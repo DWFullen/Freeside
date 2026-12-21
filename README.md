@@ -16,7 +16,7 @@ A DRM-free marketplace for games and other digital goods, paid in bitcoin. Buyer
 | [`tools/claude-cloud/setup.sh`](tools/claude-cloud/setup.sh) | Reviewed copy of the claude.ai/code cloud environment setup script | — |
 | [`docs/plans/`](docs/plans/) | Phase plans and the list of placeholders still to be supplied | — |
 | `src/` | `Freeside.Core` (domain: money types, ledger entries; no infrastructure dependencies), `Freeside.Infrastructure` (EF Core on PostgreSQL, migrations), `Freeside.Web` (ASP.NET Core, Razor Pages), `Freeside.Worker` (background jobs) | — |
-| `tests/` | xUnit v3 test projects, one per `src/` project (`Freeside.Infrastructure.Tests` needs Docker), plus `Freeside.Regtest.Tests` (needs the regtest stack) | — |
+| `tests/` | xUnit v3 test projects, one per `src/` project (`Freeside.Infrastructure.Tests` and `Freeside.Web.Tests` need Docker), plus `Freeside.Regtest.Tests` (needs the regtest stack) | — |
 | [`tools/regtest/`](tools/regtest/) | Docker compose regtest stack: BTCPay Server, bitcoind, NBXplorer, Postgres, Mailpit, a SOCKS5 proxy | — |
 
 More specific layers override less specific ones. **Nothing overrides an `AGENTS.md` §2 or `project.md` §2 invariant except an accepted ADR that states the risk accepted.**
@@ -34,7 +34,7 @@ More specific layers override less specific ones. **Nothing overrides an `AGENTS
 
 ## Build and test
 
-Needs the .NET SDK pinned in [`global.json`](global.json) (10.0.401, any later 10.0.4xx patch). These are the exact commands CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
+Needs the .NET SDK pinned in [`global.json`](global.json) (10.0.405, any later 10.0.4xx patch). These are the exact commands CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
 
 ```sh
 dotnet restore --locked-mode
@@ -45,7 +45,8 @@ dotnet test --no-build -c Release --filter-not-trait "Category=Regtest"
 ```
 
 - **The filter** leaves out the tests that need the regtest stack (below).
-- **`Freeside.Infrastructure.Tests` needs Docker.** Testcontainers starts the same Postgres image as the regtest stack. Without Docker those tests fail rather than skip.
+- **`Freeside.Infrastructure.Tests` and `Freeside.Web.Tests` need Docker.** Testcontainers starts the same Postgres (and, for the account tests, Mailpit) images as the regtest stack. Without Docker those tests fail rather than skip.
+- **The passkey test needs Chromium for Playwright.** CI runs `pwsh tests/Freeside.Web.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium` after the build. Locally, run the same, or point `PLAYWRIGHT_CHROMIUM_EXECUTABLE` at a Chromium you have (in claude.ai/code sessions: `/opt/pw-browsers/chromium`).
 - **`dotnet tool restore`** installs the pinned `dotnet-ef` from [`.config/dotnet-tools.json`](.config/dotnet-tools.json).
 
 - **Warnings are errors.** That includes the analyzers and the `.editorconfig` code-style and naming rules ([`Directory.Build.props`](Directory.Build.props)).
@@ -67,6 +68,24 @@ make regtest-migrate    # apply the migrations
 ```
 
 **`Bitcoin:Network` has no default** (`AGENTS.md` §2, invariant 4). Both hosts refuse to start if it is missing, or if it isn't exactly one of `regtest`, `signet`, `testnet4`, `mainnet`. They also refuse to start if a fake service (a stand-in listed in [`docs/plans/placeholders.md`](docs/plans/placeholders.md)) is registered on any network other than `regtest`.
+
+### Accounts and sign-in
+
+No passwords. An account is an internal ID with one or more ways to sign in (`project.md` §3.3). Pages are under `/account`.
+
+- **Email link** (`/account/login`): one link works once, for 15 minutes. Only its SHA-256 is stored (`login_links`). The link is sent through the outbox, encrypted with Data Protection, so the outbox never holds a usable token or a readable address.
+  - Opening the link (GET) shows a button; pressing it (POST) uses the link up. Mail scanners that follow links can't spend it.
+  - Every valid address gets the same response. A link to an address with no account creates the account when it's used.
+  - Limits: `Auth:LoginLinks:PerEmailLimit` links per address per `PerEmailWindow` (3 per 15 minutes; past it, nothing is sent and nothing is said), and `Auth:RateLimit` sign-in POSTs per client IP (20 per 10 minutes, in memory per instance).
+- **Passkeys**: ASP.NET Core Identity's built-in WebAuthn, discoverable credentials with user verification. Added on `/account` after signing in; signing in with one needs no email. [`passkeys.js`](src/Freeside.Web/wwwroot/js/passkeys.js) only carries data between the server and the browser.
+- **Settings** (validated at startup, no fallbacks):
+  - `Auth:PublicOrigin`: the site's origin. Links are built from it, never from the request's Host header, and it's the only origin passkeys accept.
+  - `Auth:Passkeys:ServerDomain`: the WebAuthn RP ID. It can never change without orphaning every passkey, like the Lightning Login host ([#7](https://github.com/DWFullen/Freeside/issues/7)).
+  - Regtest uses `http://localhost:5080` and `localhost` (the launch profile sets them). Every other network needs an https origin that isn't localhost: `PLACEHOLDER(domain)` until D18.
+- **Email** (Worker only, `Email:From`, `Email:Smtp:*`): SMTP with STARTTLS. Regtest sends to Mailpit in the stack (UI at http://127.0.0.1:8025). Other networks require TLS: `PLACEHOLDER(email-provider)` (#17).
+- **Hardening:** a strict CSP (`script-src 'self'`, no inline script), `Referrer-Policy: no-referrer`, `nosniff`, `frame-ancestors 'none'`, HSTS outside Development. Every cookie is `__Host-`, Secure and HttpOnly; every POST needs an antiforgery token.
+  - Secure cookies need the request to count as HTTPS. Behind the TLS-terminating ingress, set `Http:TrustForwardedHeaders=true` (PR 8c). On regtest only, `http://localhost` counts, as browsers treat it as a secure context.
+- **Data Protection keys** (cookies, antiforgery, the outbox email) live in Postgres (`data_protection_keys`), shared by Web and Worker. On every network but regtest the hosts refuse to start without `DataProtection:KeyVaultKeyId`, the Key Vault key that wraps them (PR 8b creates it).
 
 ### Money and the ledger
 

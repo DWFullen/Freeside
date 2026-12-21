@@ -1,5 +1,6 @@
 using Freeside.Core.Catalog;
 using Freeside.Core.Ledger;
+using Freeside.Core.Orders;
 using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Payments;
@@ -30,6 +31,14 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
     public DbSet<Title> Titles => Set<Title>();
 
     public DbSet<Build> Builds => Set<Build>();
+
+    public DbSet<Order> Orders => Set<Order>();
+
+    public DbSet<OrderLine> OrderLines => Set<OrderLine>();
+
+    public DbSet<Entitlement> Entitlements => Set<Entitlement>();
+
+    public DbSet<Receipt> Receipts => Set<Receipt>();
 
     internal DbSet<JobRecord> Jobs => Set<JobRecord>();
 

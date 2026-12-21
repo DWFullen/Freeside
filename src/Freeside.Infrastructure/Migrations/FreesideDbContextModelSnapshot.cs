@@ -396,6 +396,301 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Core.Orders.Entitlement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("HolderId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("holder_id");
+
+                    b.Property<string>("HolderKind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("holder_kind");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("OrderLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_line_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("title_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VersionScope")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("version_scope");
+
+                    b.HasKey("Id")
+                        .HasName("pk_entitlements");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_entitlements_order_id");
+
+                    b.HasIndex("OrderLineId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_entitlements_order_line_id");
+
+                    b.HasIndex("TitleId")
+                        .HasDatabaseName("ix_entitlements_title_id");
+
+                    b.HasIndex("HolderKind", "HolderId", "TitleId")
+                        .HasDatabaseName("ix_entitlements_holder_title");
+
+                    b.ToTable("entitlements", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_entitlements_holder_kind", "holder_kind IN ('Account', 'ClaimToken')");
+
+                            t.HasCheckConstraint("ck_entitlements_status", "status IN ('Active', 'Frozen', 'Revoked')");
+                        });
+                });
+
+            modelBuilder.Entity("Freeside.Core.Orders.Order", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AmountMsat")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_msat");
+
+                    b.Property<string>("BuyerUsState")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character(2)")
+                        .HasColumnName("buyer_us_state")
+                        .IsFixedLength();
+
+                    b.Property<string>("BuyerZip")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character(5)")
+                        .HasColumnName("buyer_zip")
+                        .IsFixedLength();
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<bool>("EntitlementsGranted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("entitlements_granted");
+
+                    b.Property<int>("FeeBps")
+                        .HasColumnType("integer")
+                        .HasColumnName("fee_bps");
+
+                    b.Property<long>("FeeMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("fee_minor");
+
+                    b.Property<string>("FeeReservation")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("fee_reservation");
+
+                    b.Property<string>("HolderId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("holder_id");
+
+                    b.Property<string>("HolderKind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("holder_kind");
+
+                    b.Property<bool>("NeedsReview")
+                        .HasColumnType("boolean")
+                        .HasColumnName("needs_review");
+
+                    b.Property<bool>("OverPaid")
+                        .HasColumnType("boolean")
+                        .HasColumnName("over_paid");
+
+                    b.Property<string>("PaidByInvoice")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("paid_by_invoice");
+
+                    b.Property<string>("Rate")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("rate");
+
+                    b.Property<DateTimeOffset>("RateAsOf")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rate_as_of");
+
+                    b.Property<string>("RateSource")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("rate_source");
+
+                    b.Property<string>("ReviewReason")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("review_reason");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("UsdMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("usd_minor");
+
+                    b.HasKey("Id")
+                        .HasName("pk_orders");
+
+                    b.HasIndex("State")
+                        .HasDatabaseName("ix_orders_review")
+                        .HasFilter("needs_review");
+
+                    b.HasIndex("DeveloperId", "CreatedAt")
+                        .HasDatabaseName("ix_orders_developer_id_created_at");
+
+                    b.HasIndex("HolderKind", "HolderId")
+                        .HasDatabaseName("ix_orders_holder");
+
+                    b.ToTable("orders", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_orders_amounts", "usd_minor >= 100 AND amount_msat > 0 AND amount_msat % 1000 = 0");
+
+                            t.HasCheckConstraint("ck_orders_buyer", "buyer_us_state ~ '^[A-Z]{2}$' AND buyer_zip ~ '^[0-9]{5}$'");
+
+                            t.HasCheckConstraint("ck_orders_fee", "fee_bps BETWEEN 0 AND 10000 AND fee_minor >= 0 AND fee_minor <= usd_minor");
+
+                            t.HasCheckConstraint("ck_orders_fee_reservation", "fee_reservation IN ('None', 'Held', 'Consumed', 'Released')");
+
+                            t.HasCheckConstraint("ck_orders_holder_kind", "holder_kind IN ('Account', 'ClaimToken')");
+
+                            t.HasCheckConstraint("ck_orders_review", "needs_review OR review_reason IS NULL");
+
+                            t.HasCheckConstraint("ck_orders_state", "state IN ('AwaitingPayment', 'PaymentSeen', 'Confirming', 'Paid', 'PaidLate', 'ExpiredUnderpaid', 'Expired', 'Invalid', 'Cancelled', 'CheckoutRefused')");
+                        });
+                });
+
+            modelBuilder.Entity("Freeside.Core.Orders.OrderLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AmountMsat")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_msat");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("title_id");
+
+                    b.Property<long>("UsdMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("usd_minor");
+
+                    b.Property<string>("VersionScope")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("version_scope");
+
+                    b.HasKey("Id")
+                        .HasName("pk_order_lines");
+
+                    b.HasIndex("TitleId")
+                        .HasDatabaseName("ix_order_lines_title_id");
+
+                    b.HasIndex("OrderId", "TitleId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_order_lines_order_id_title_id");
+
+                    b.ToTable("order_lines", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_order_lines_amounts", "usd_minor >= 0 AND amount_msat >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Freeside.Core.Orders.Receipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasMaxLength(64000)
+                        .HasColumnType("character varying(64000)")
+                        .HasColumnName("payload");
+
+                    b.HasKey("Id")
+                        .HasName("pk_receipts");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_receipts_order_id");
+
+                    b.ToTable("receipts", (string)null);
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Accounts.FreesideUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1110,6 +1405,67 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_titles_developers_developer_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Orders.Entitlement", b =>
+                {
+                    b.HasOne("Freeside.Core.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_entitlements_orders_order_id");
+
+                    b.HasOne("Freeside.Core.Orders.OrderLine", null)
+                        .WithOne()
+                        .HasForeignKey("Freeside.Core.Orders.Entitlement", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_entitlements_order_lines_order_line_id");
+
+                    b.HasOne("Freeside.Core.Catalog.Title", null)
+                        .WithMany()
+                        .HasForeignKey("TitleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_entitlements_titles_title_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Orders.Order", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_orders_developers_developer_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Orders.OrderLine", b =>
+                {
+                    b.HasOne("Freeside.Core.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_lines_orders_order_id");
+
+                    b.HasOne("Freeside.Core.Catalog.Title", null)
+                        .WithMany()
+                        .HasForeignKey("TitleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_lines_titles_title_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Orders.Receipt", b =>
+                {
+                    b.HasOne("Freeside.Core.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_receipts_orders_order_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

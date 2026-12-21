@@ -1,6 +1,7 @@
 using System.Net;
 using Freeside.Core.Messaging;
 using Freeside.Core.Payments;
+using Freeside.Infrastructure.Orders;
 using Freeside.Infrastructure.Payments.Btcpay;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -11,7 +12,7 @@ namespace Freeside.Infrastructure.Payments;
 public static class PaymentRailServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers <see cref="PaymentService"/> and the BTCPay rail: its options, HTTP client, webhook
+    /// Registers <see cref="PaymentService"/>, <see cref="OrderService"/> (as its payment observer) and the BTCPay rail: its options, HTTP client, webhook
     /// inbox handler and network check. Without <c>Btcpay:BaseUrl</c> the rail is registered but held
     /// off, so the selector skips it (project.md P8, ADR 0013). Requires <c>AddBitcoinNetwork</c>,
     /// <c>AddFreesidePayments</c>, <c>AddFreesideDatabase</c> and <c>AddFreesideMessaging</c>.
@@ -46,6 +47,10 @@ public static class PaymentRailServiceCollectionExtensions
 
         services.TryAddSingleton<BtcpayClientFactory>();
         services.TryAddScoped<PaymentService>();
+
+        // Orders follow their payments inside the payment's transaction (project.md §4.5).
+        services.TryAddScoped<OrderService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPaymentObserver, OrderService>(provider => provider.GetRequiredService<OrderService>()));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IInboxHandler, BtcpayInboxHandler>());
         services.TryAddSingleton<BtcpayOnchainRail>();
         services.AddSingleton<IPaymentRail>(provider => provider.GetRequiredService<BtcpayOnchainRail>());

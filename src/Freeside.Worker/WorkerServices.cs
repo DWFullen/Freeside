@@ -5,6 +5,7 @@ using Freeside.Infrastructure.Artifacts;
 using Freeside.Infrastructure.Catalog;
 using Freeside.Infrastructure.Database;
 using Freeside.Infrastructure.Messaging;
+using Freeside.Infrastructure.Operations;
 using Freeside.Infrastructure.Fees;
 using Freeside.Infrastructure.Payments;
 using Freeside.Infrastructure.Payouts.Signed;
@@ -42,6 +43,7 @@ public static class WorkerServices
         services.AddFreesideReceipts(configuration, worker: true);
         services.AddFreesideSalesTaxReport(worker: true);
         services.AddFreesideReconciliation(worker: true);
+        services.AddFreesideReviewQueue(worker: true);
         services.AddHostedService<StartupLogger>();
         return services;
     }

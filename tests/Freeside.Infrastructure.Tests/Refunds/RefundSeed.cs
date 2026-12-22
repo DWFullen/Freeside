@@ -48,6 +48,18 @@ public static class RefundSeed
         db.Orders.Add(order);
         db.OrderLines.AddRange(lines);
         db.Entitlements.Add(entitlement);
+
+        // The rows OrderService writes, so ledger-derived figures (#74) see the sale.
+        db.LedgerEntries.Add(new Core.Ledger.LedgerEntry
+        {
+            OccurredAt = purchasedAt, EntryType = "order.created", SubjectType = "order", SubjectId = order.Id.ToString("D"),
+            NextState = nameof(OrderState.AwaitingPayment), Amount = order.Amount, FiatAmount = order.Usd, Source = "checkout", Actor = "system", CorrelationId = order.CorrelationId,
+        });
+        db.LedgerEntries.Add(new Core.Ledger.LedgerEntry
+        {
+            OccurredAt = purchasedAt, EntryType = "order.state", SubjectType = "order", SubjectId = order.Id.ToString("D"),
+            PreviousState = nameof(OrderState.Confirming), NextState = order.State.ToString(), Source = "test", Actor = "system", CorrelationId = order.CorrelationId,
+        });
         await db.SaveChangesAsync();
         return new Purchase(developerId, accountId, title.Id, order.Id, entitlement.Id, holder);
     }

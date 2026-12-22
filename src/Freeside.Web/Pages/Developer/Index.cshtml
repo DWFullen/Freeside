@@ -1,0 +1,110 @@
+@page "/developer"
+@model Freeside.Web.Pages.Developer.IndexModel
+@using Freeside.Core.Catalog
+@using Freeside.Core.Monetary
+@using Freeside.Infrastructure.Catalog
+@{
+    ViewData["Title"] = "Dashboard";
+    string Usd(long cents) => PriceDisplay.Dollars(new Money(cents, Currency.Usd));
+    string Sats(long msat) => PriceDisplay.Satoshis(msat / MilliSats.PerSat);
+    var fees = Model.Fees.Account;
+}
+<h1>@Model.DeveloperName</h1>
+<p><a href="/@Model.DeveloperSlug">Storefront</a> · <a href="/developer/titles">Titles</a> · <a href="/developer/builds">Builds</a> · <a href="/developer/refunds">Refunds</a> · <a href="/developer/fees">Fees</a> · <a href="/developer/storefront">Storefront settings</a></p>
+
+<section>
+  <h2>Sales</h2>
+  <form method="get">
+    <label for="Period">Period</label>
+    <select id="Period" name="Period">
+      <option value="Last30Days" selected="@(Model.Period == SalesPeriod.Last30Days)">Last 30 days</option>
+      <option value="Last90Days" selected="@(Model.Period == SalesPeriod.Last90Days)">Last 90 days</option>
+      <option value="Last365Days" selected="@(Model.Period == SalesPeriod.Last365Days)">Last 365 days</option>
+      <option value="AllTime" selected="@(Model.Period == SalesPeriod.AllTime)">All time</option>
+    </select>
+    <button type="submit">Show</button>
+  </form>
+  @if (Model.Sales.Count == 0)
+  {
+    <p>No sales in this period.</p>
+  }
+  else
+  {
+    <table data-testid="sales">
+      <thead><tr><th>Title</th><th>Sales</th><th>Paid</th><th>Refunds</th><th>Net</th></tr></thead>
+      <tbody>
+        @foreach (var row in Model.Sales)
+        {
+          <tr>
+            <td>@row.TitleName</td>
+            <td>@row.Sales</td>
+            <td>@Usd(row.UsdMinor)<br><small>@Sats(row.AmountMsat)</small></td>
+            <td>@row.Refunds<br><small>@Usd(row.RefundedUsdMinor)</small></td>
+            <td data-testid="net">@Usd(row.NetUsdMinor)<br><small>@Sats(row.NetMsat)</small></td>
+          </tr>
+        }
+      </tbody>
+      <tfoot>
+        <tr>
+          <th>Total</th>
+          <th>@Model.Sales.Sum(s => s.Sales)</th>
+          <th>@Usd(Model.Sales.Sum(s => s.UsdMinor))<br><small>@Sats(Model.Sales.Sum(s => s.AmountMsat))</small></th>
+          <th>@Model.Sales.Sum(s => s.Refunds)</th>
+          <th>@Usd(Model.Sales.Sum(s => s.NetUsdMinor))<br><small>@Sats(Model.Sales.Sum(s => s.NetMsat))</small></th>
+        </tr>
+      </tfoot>
+    </table>
+    <p><small>Dollars are at each order's locked rate. Sales went straight to your wallet; Freeside never held them.</small></p>
+  }
+</section>
+
+<section>
+  <h2>Find an order</h2>
+  <form method="get">
+    <input type="hidden" name="Period" value="@Model.Period">
+    <label for="order">Order ID</label>
+    <input id="order" name="order" value="@Model.OrderQuery" autocomplete="off" spellcheck="false">
+    <button type="submit">Look up</button>
+  </form>
+  @if (Model.OrderError is not null)
+  {
+    <p role="alert">@Model.OrderError</p>
+  }
+  @if (Model.Order is { } order)
+  {
+    <dl data-testid="order">
+      <dt>Title</dt><dd>@order.TitleName</dd>
+      <dt>State</dt><dd>@order.State@(order.NeedsReview ? " (under review)" : "")</dd>
+      <dt>Amount</dt><dd>@Usd(order.UsdMinor) (@Sats(order.AmountMsat)), platform fee @Usd(order.FeeMinor)</dd>
+      <dt>Ordered</dt><dd>@order.CreatedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) UTC</dd>
+      <dt>Paid</dt><dd>@(order.PaidAt?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "not paid")</dd>
+      <dt>Buyer</dt><dd>@(order.GuestBuyer ? "Guest" : "Account"), @order.BuyerUsState</dd>
+      <dt>Refund</dt><dd>@(order.Refund?.ToString() ?? "none")</dd>
+    </dl>
+  }
+</section>
+
+<section>
+  <h2>Refunds</h2>
+  <p data-testid="open-refunds">@Model.OpenRefunds owed and waiting for you@(Model.NextRefundDue is { } due ? $"; the next is due {Freeside.Web.Pages.Developer.Refunds.IndexModel.TimeLeft(due, Model.Now)}" : "").
+  Strikes in the last year: @Model.Strikes of @Freeside.Infrastructure.Refunds.RefundSla.StrikesToPause. <a href="/developer/refunds">Refund queue</a></p>
+</section>
+
+<section>
+  <h2>Fees</h2>
+  <p data-testid="fees">
+    @if (fees.BalanceMinor >= 0)
+    {
+      <text>Prepaid balance: <strong>@Usd(fees.PrepaidMinor)</strong>.</text>
+    }
+    else
+    {
+      <text>Fees owed: <strong>@Usd(fees.OwedMinor)</strong>.</text>
+    }
+    @if (Model.Fees.NextDebitOn is { } on)
+    {
+      <text> Next debit: @Usd(Model.Fees.NextDebitMinor ?? 0) on @on.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).</text>
+    }
+    <a href="/developer/fees">Fee account</a>
+  </p>
+</section>

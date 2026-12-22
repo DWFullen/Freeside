@@ -122,6 +122,7 @@ public static class PaymentRailServiceCollectionExtensions
         services.TryAddScoped<Catalog.ProductPages>();
         services.TryAddScoped<Catalog.CatalogFeed>();
         services.TryAddScoped<Catalog.CatalogSearch>();
+        services.TryAddScoped<Catalog.DeveloperDashboard>();
         services.TryAddScoped<Refunds.RefundRequests>();
         services.TryAddScoped<Refunds.RefundExecution>();
         services.TryAddScoped<Refunds.RefundSla>();

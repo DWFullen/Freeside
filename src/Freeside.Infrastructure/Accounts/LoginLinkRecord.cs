@@ -26,6 +26,12 @@ internal sealed class LoginLinkRecord
     public DateTimeOffset ExpiresAt { get; set; }
 
     public DateTimeOffset? ConsumedAt { get; set; }
+
+    /// <summary>
+    /// Set when a signed-in account asked to add this address (#82): the link then attaches the
+    /// address to that account, and only that account, signed in, can use it.
+    /// </summary>
+    public Guid? AccountId { get; set; }
 }
 
 internal sealed class LoginLinkRecordConfiguration : IEntityTypeConfiguration<LoginLinkRecord>

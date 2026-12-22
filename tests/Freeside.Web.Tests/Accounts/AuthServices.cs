@@ -88,6 +88,26 @@ public sealed partial class AuthServices : IAsyncLifetime
         return links;
     }
 
+    /// <summary>Waits until Mailpit holds a message to <paramref name="to"/> with <paramref name="subject"/>, and returns its text.</summary>
+    public async Task<string> WaitForSubjectAsync(string to, string subject, CancellationToken cancellationToken)
+    {
+        var api = _mailpitApi ?? throw new InvalidOperationException("Not initialized.");
+        var deadline = DateTimeOffset.UtcNow + _emailTimeout;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            var search = await api.GetFromJsonAsync<SearchResult>(
+                $"api/v1/search?query={Uri.EscapeDataString($"to:\"{to}\"")}", cancellationToken);
+            if ((search?.Messages ?? []).FirstOrDefault(m => m.Subject == subject) is { } found)
+            {
+                return (await api.GetFromJsonAsync<Message>($"api/v1/message/{found.Id}", cancellationToken))?.Text ?? "";
+            }
+
+            await Task.Delay(100, cancellationToken);
+        }
+
+        throw new TimeoutException($"No \"{subject}\" reached {to} within {_emailTimeout}.");
+    }
+
     /// <summary>Waits for the <paramref name="count"/>th login link to <paramref name="to"/>.</summary>
     public async Task<string> WaitForLinkAsync(string to, CancellationToken cancellationToken, int count = 1)
     {
@@ -113,7 +133,8 @@ public sealed partial class AuthServices : IAsyncLifetime
 
     private sealed record MessageSummary(
         [property: JsonPropertyName("ID")] string Id,
-        [property: JsonPropertyName("Created")] DateTimeOffset Created);
+        [property: JsonPropertyName("Created")] DateTimeOffset Created,
+        [property: JsonPropertyName("Subject")] string? Subject = null);
 
     private sealed record Message([property: JsonPropertyName("Text")] string? Text);
 }

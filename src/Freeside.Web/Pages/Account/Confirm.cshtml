@@ -9,6 +9,18 @@
   <p role="alert">It has expired or has already been used. Links work once, for 15 minutes.</p>
   <p><a href="/account/login">Get a new link</a></p>
 }
+else if (Model.AddsEmail)
+{
+  <h1>Add this email to your account</h1>
+  @if (Model.AddError is not null)
+  {
+    <p role="alert">@Model.AddError</p>
+  }
+  <form method="post">
+    <input type="hidden" name="Token" value="@Model.Token">
+    <button type="submit">Add email</button>
+  </form>
+}
 else
 {
   <h1>Sign in to Freeside</h1>

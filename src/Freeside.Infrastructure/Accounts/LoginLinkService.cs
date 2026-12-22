@@ -43,7 +43,31 @@ public sealed class LoginLinkService(
     /// Records a link and queues its email in one transaction. Over the per-address limit it does
     /// nothing, and says nothing: the caller shows the same page either way.
     /// </summary>
-    public async Task RequestAsync(string email, CancellationToken cancellationToken)
+    public Task RequestAsync(string email, CancellationToken cancellationToken) => RequestAsync(email, null, cancellationToken);
+
+    /// <summary>
+    /// A link that adds <paramref name="email"/> to the signed-in account <paramref name="accountId"/>
+    /// (#82). Same limits and the same silence as a sign-in link.
+    /// </summary>
+    public Task RequestAddEmailAsync(Guid accountId, string email, CancellationToken cancellationToken) =>
+        RequestAsync(email, accountId, cancellationToken);
+
+    /// <summary>The account an unused, unexpired link would add its address to; null for a sign-in link or an unusable one.</summary>
+    public async Task<Guid?> AccountOfAsync(string? token, CancellationToken cancellationToken)
+    {
+        if (Hash(token) is not { } hash)
+        {
+            return null;
+        }
+
+        var now = time.GetUtcNow();
+        return await db.LoginLinks.AsNoTracking()
+            .Where(l => l.TokenHash == hash && l.ConsumedAt == null && l.ExpiresAt > now)
+            .Select(l => l.AccountId)
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RequestAsync(string email, Guid? accountId, CancellationToken cancellationToken)
     {
         if (!IsValidEmail(email))
         {
@@ -68,7 +92,7 @@ public sealed class LoginLinkService(
 
         var token = RandomNumberGenerator.GetBytes(_tokenBytes);
         var link = new Uri(settings.GetPublicOrigin(), $"{ConfirmPath}?token={Base64Url.EncodeToString(token)}");
-        var payload = LoginLinkEmail.Protect(dataProtection, new LoginLinkEmail.Content(email, link.AbsoluteUri));
+        var payload = LoginLinkEmail.Protect(dataProtection, new LoginLinkEmail.Content(email, link.AbsoluteUri, accountId is not null));
 
         await unitOfWork.ExecuteAsync(_ =>
         {
@@ -79,6 +103,7 @@ public sealed class LoginLinkService(
                 NormalizedEmail = normalized,
                 CreatedAt = now,
                 ExpiresAt = now + AuthOptions.LoginLinkLifetime,
+                AccountId = accountId,
             });
             outbox.Add(LoginLinkEmail.MessageType, payload);
             return Task.CompletedTask;
@@ -89,24 +114,17 @@ public sealed class LoginLinkService(
     /// Uses a link up and returns its address, or null if the token is unknown, expired or already
     /// used. Two concurrent uses can't both succeed: the conditional update lets only one through.
     /// </summary>
-    public async Task<string?> ConsumeAsync(string? token, CancellationToken cancellationToken)
+    public async Task<ConsumedLink?> ConsumeAsync(string? token, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(token) || token.Length > 64)
+        if (Hash(token) is not { } hash)
         {
             return null;
         }
 
-        var bytes = new byte[Base64Url.GetMaxDecodedLength(token.Length)];
-        if (Base64Url.DecodeFromChars(token, bytes, out _, out var written) != System.Buffers.OperationStatus.Done || written != _tokenBytes)
-        {
-            return null;
-        }
-
-        var hash = SHA256.HashData(bytes.AsSpan(0, written));
         var now = time.GetUtcNow();
         var link = await db.LoginLinks.AsNoTracking()
             .Where(l => l.TokenHash == hash && l.ConsumedAt == null && l.ExpiresAt > now)
-            .Select(l => new { l.Id, l.Email })
+            .Select(l => new { l.Id, l.Email, l.AccountId })
             .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (link is null)
         {
@@ -116,6 +134,22 @@ public sealed class LoginLinkService(
         var used = await db.LoginLinks
             .Where(l => l.Id == link.Id && l.ConsumedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(l => l.ConsumedAt, now), cancellationToken).ConfigureAwait(false);
-        return used == 1 ? link.Email : null;
+        return used == 1 ? new ConsumedLink(link.Email, link.AccountId) : null;
+    }
+
+    private static byte[]? Hash(string? token)
+    {
+        if (string.IsNullOrEmpty(token) || token.Length > 64)
+        {
+            return null;
+        }
+
+        var bytes = new byte[Base64Url.GetMaxDecodedLength(token.Length)];
+        return Base64Url.DecodeFromChars(token, bytes, out _, out var written) == System.Buffers.OperationStatus.Done && written == _tokenBytes
+            ? SHA256.HashData(bytes.AsSpan(0, written))
+            : null;
     }
 }
+
+/// <summary>A used link: its address, and the account it adds the address to, if any (#82).</summary>
+public sealed record ConsumedLink(string Email, Guid? AccountId);

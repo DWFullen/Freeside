@@ -9,10 +9,20 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace Freeside.Web.Pages.Account;
 
-/// <summary>The signed-in account: its email, its passkeys, and sign out.</summary>
+/// <summary>
+/// The signed-in account (#82; project.md §3.3): its authenticators (email and passkeys), with the
+/// last one protected, a standing prompt while there's only one, and sign out. Changes to them are
+/// emailed to the account's address.
+/// </summary>
 [Authorize]
 [EnableRateLimiting(AuthenticationSetup.RateLimitPolicy)]
-public sealed class IndexModel(UserManager<FreesideUser> users, SignInManager<FreesideUser> signIn, Freeside.Infrastructure.Catalog.TitleManagement titles, TimeProvider time) : PageModel
+public sealed class IndexModel(
+    UserManager<FreesideUser> users,
+    SignInManager<FreesideUser> signIn,
+    Freeside.Infrastructure.Catalog.TitleManagement titles,
+    LoginLinkService links,
+    AccountNotices notices,
+    TimeProvider time) : PageModel
 {
     private const int _maxPasskeys = 10;
 
@@ -21,6 +31,12 @@ public sealed class IndexModel(UserManager<FreesideUser> users, SignInManager<Fr
 
     [BindProperty]
     public string? PasskeyId { get; set; }
+
+    [BindProperty]
+    public string? NewEmail { get; set; }
+
+    /// <summary>Set after an add-email link was sent.</summary>
+    public string? Notice { get; private set; }
 
     public string? Email { get; private set; }
 
@@ -31,6 +47,15 @@ public sealed class IndexModel(UserManager<FreesideUser> users, SignInManager<Fr
 
     /// <summary>Only while another way to sign in would remain, and never a developer's last passkey.</summary>
     public bool CanRemovePasskeys => Passkeys.Count > 1 || (Email is not null && !IsDeveloper);
+
+    /// <summary>
+    /// Only with a passkey left to sign in with, and never for a developer, whose notices
+    /// (debits, refunds, payout changes) go to email.
+    /// </summary>
+    public bool CanRemoveEmail => Email is not null && Passkeys.Count > 0 && !IsDeveloper;
+
+    /// <summary>One way in and no recovery if it's lost: the page asks for a second (§3.3).</summary>
+    public bool SingleAuthenticator => Passkeys.Count + (Email is null ? 0 : 1) == 1;
 
     public string? Error { get; private set; }
 
@@ -92,7 +117,13 @@ public sealed class IndexModel(UserManager<FreesideUser> users, SignInManager<Fr
         var passkey = attestation.Passkey;
         passkey.Name = $"Passkey added {time.GetUtcNow():yyyy-MM-dd}";
         var result = await users.AddOrUpdatePasskeyAsync(user, passkey);
-        return result.Succeeded ? RedirectToPage() : Fail("That passkey couldn't be saved. Try again.");
+        if (!result.Succeeded)
+        {
+            return Fail("That passkey couldn't be saved. Try again.");
+        }
+
+        await notices.NotifyAsync(user.Email, AccountEvent.PasskeyAdded, HttpContext.RequestAborted);
+        return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostRemovePasskeyAsync()
@@ -118,7 +149,64 @@ public sealed class IndexModel(UserManager<FreesideUser> users, SignInManager<Fr
         }
 
         var result = await users.RemovePasskeyAsync(user, id);
-        return result.Succeeded ? RedirectToPage() : Fail("Unknown passkey.");
+        if (!result.Succeeded)
+        {
+            return Fail("Unknown passkey.");
+        }
+
+        await notices.NotifyAsync(user.Email, AccountEvent.PasskeyRemoved, HttpContext.RequestAborted);
+        return RedirectToPage();
+    }
+
+    /// <summary>
+    /// Adds an email, or replaces the current one, once the new address confirms a link (#82). The
+    /// page says the same thing whether or not the address is free, so it can't be used to find
+    /// out who has an account.
+    /// </summary>
+    public async Task<IActionResult> OnPostAddEmailAsync()
+    {
+        if (await LoadAsync() is not { } user)
+        {
+            return Challenge();
+        }
+
+        var email = NewEmail?.Trim();
+        if (!LoginLinkService.IsValidEmail(email))
+        {
+            return Fail("Enter one email address.");
+        }
+
+        await links.RequestAddEmailAsync(user.Id, email!, HttpContext.RequestAborted);
+        Notice = $"We sent a link to {email}. Open it while signed in here to add the address.";
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostRemoveEmailAsync()
+    {
+        if (await LoadAsync() is not { } user)
+        {
+            return Challenge();
+        }
+
+        if (!CanRemoveEmail)
+        {
+            return Fail(IsDeveloper
+                ? "Developers need an email for notices, so it can't be removed. Replace it with another address instead."
+                : "Add a passkey first: without one you couldn't sign in.");
+        }
+
+        var previous = user.Email;
+        user.Email = null;
+        user.NormalizedEmail = null;
+        user.EmailConfirmed = false;
+        if (!(await users.UpdateAsync(user)).Succeeded)
+        {
+            return Fail("The address couldn't be removed. Try again.");
+        }
+
+        await notices.NotifyAsync(previous, AccountEvent.EmailRemoved, HttpContext.RequestAborted);
+        await signIn.RefreshSignInAsync(user);
+        return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostSignOutAsync()

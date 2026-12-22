@@ -2505,6 +2505,52 @@ namespace Freeside.Infrastructure.Migrations
                     b.ToTable("receipt_keys", (string)null);
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Tax.TaxThresholdAlert", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<long>("GrossUsdMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("gross_usd_minor");
+
+                    b.Property<int>("Orders")
+                        .HasColumnType("integer")
+                        .HasColumnName("orders");
+
+                    b.Property<int>("Percent")
+                        .HasColumnType("integer")
+                        .HasColumnName("percent");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character(2)")
+                        .HasColumnName("state")
+                        .IsFixedLength();
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tax_threshold_alerts");
+
+                    b.HasIndex("State", "Year", "Percent")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tax_threshold_alerts_state_year_percent");
+
+                    b.ToTable("tax_threshold_alerts", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
                 {
                     b.Property<int>("Id")

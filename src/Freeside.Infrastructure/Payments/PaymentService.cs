@@ -66,11 +66,18 @@ public sealed class PaymentService(
         RailInvoiceRef invoice, string source, string? sourceEventId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(invoice);
-        if (!await db.RailInvoices.AnyAsync(r => r.Rail == invoice.Rail.Value && r.ExternalId == invoice.ExternalId, cancellationToken).ConfigureAwait(false))
+        var correlationId = await db.RailInvoices.AsNoTracking()
+            .Where(r => r.Rail == invoice.Rail.Value && r.ExternalId == invoice.ExternalId)
+            .Select(r => r.CorrelationId)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (correlationId is null)
         {
             PaymentLog.UnknownInvoice(logger, invoice.Rail.Value, invoice.ExternalId);
             return null;
         }
+
+        // A poll or a cancel has no inbox row to carry the sale's ID, so take it from the invoice.
+        using var correlation = Observability.Correlation.Begin(logger, correlationId);
 
         var snapshot = await Rail(invoice.Rail).GetAsync(invoice, cancellationToken).ConfigureAwait(false);
         PaymentDecision? decision = null;

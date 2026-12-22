@@ -274,6 +274,33 @@ public sealed class DownloadTests(AuthServices services) : IDisposable
             "UPDATE entitlements SET status = @status FROM builds WHERE builds.title_id = entitlements.title_id AND builds.id = @build",
             ("status", status), ("build", build));
 
+    [Fact]
+    public async Task One_correlation_ID_runs_from_the_order_through_payment_and_entitlement_to_the_download()
+    {
+        await using var factory = new AuthWebFactory(services, Settings());
+        using var client = factory.CreateClient();
+        await SignedIn.AccountAsync(services, client);
+        var (build, _) = await OwnedBuildAsync(factory, client);
+        await DownloadUrlAsync(client, build);
+
+        var connection = services.Postgres.SuperuserConnectionString;
+        var downloadCorrelation = await PostgresFixture.ScalarAsync<string>(connection, $"SELECT correlation_id FROM downloads WHERE build_id = '{build}'");
+        var entitlement = await PostgresFixture.ScalarAsync<Guid>(connection, $"SELECT entitlement_id FROM downloads WHERE build_id = '{build}'");
+        var orderCorrelation = await PostgresFixture.ScalarAsync<string>(connection,
+            $"SELECT o.correlation_id FROM orders o JOIN entitlements e ON e.order_id = o.id WHERE e.id = '{entitlement}'");
+        var ledgerCorrelations = await PostgresFixture.ScalarAsync<long>(connection, $"""
+            SELECT count(DISTINCT correlation_id) FROM ledger_entries
+            WHERE correlation_id = '{orderCorrelation}' AND subject_type IN ('rail-invoice', 'order', 'entitlement')
+            """);
+        var kinds = await PostgresFixture.ScalarAsync<long>(connection,
+            $"SELECT count(DISTINCT subject_type) FROM ledger_entries WHERE correlation_id = '{orderCorrelation}' AND subject_type IN ('rail-invoice', 'entitlement')");
+
+        Assert.StartsWith("checkout-", orderCorrelation, StringComparison.Ordinal);
+        Assert.Equal(orderCorrelation, downloadCorrelation);
+        Assert.Equal(1, ledgerCorrelations);
+        Assert.Equal(2, kinds);
+    }
+
     private Task<long> DownloadCountAsync(Guid build) =>
         PostgresFixture.ScalarAsync<long>(services.Postgres.SuperuserConnectionString, $"SELECT count(*) FROM downloads WHERE build_id = '{build}'");
 }

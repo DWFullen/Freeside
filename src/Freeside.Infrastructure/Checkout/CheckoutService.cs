@@ -183,6 +183,7 @@ public sealed partial class CheckoutService(
         // now. One with a mandate is never refused for balance reasons (P7).
         var reserveFee = !await standing.HasMandateAsync(item.Developer.Id, cancellationToken).ConfigureAwait(false);
         var correlationId = "checkout-" + Guid.NewGuid().ToString("N");
+        using var correlation = Observability.Correlation.Begin(logger, correlationId);
         var (order, lines) = Order.Create(
             Guid.NewGuid(), item.Developer.Id, holder, [(item.Title.Id, quote)], fees.CurrentValue.RevenueShareBps,
             reserveFee, request.UsState, request.Zip, correlationId, time.GetUtcNow());

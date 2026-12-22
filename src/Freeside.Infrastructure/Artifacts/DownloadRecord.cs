@@ -18,6 +18,9 @@ internal sealed class DownloadRecord
     public Guid BuildId { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>The sale's correlation ID (#122): the order's, or the free claim's.</summary>
+    public string? CorrelationId { get; set; }
 }
 
 internal sealed class DownloadRecordConfiguration : IEntityTypeConfiguration<DownloadRecord>
@@ -31,5 +34,6 @@ internal sealed class DownloadRecordConfiguration : IEntityTypeConfiguration<Dow
         entity.HasOne<Core.Catalog.Build>().WithMany().HasForeignKey(d => d.BuildId).OnDelete(DeleteBehavior.Restrict);
         entity.HasIndex(d => new { d.EntitlementId, d.CreatedAt }).HasDatabaseName("ix_downloads_entitlement_id_created_at");
         entity.HasIndex(d => d.BuildId).HasDatabaseName("ix_downloads_build_id");
+        entity.Property(d => d.CorrelationId).HasMaxLength(Order.MaxCorrelationIdLength);
     }
 }

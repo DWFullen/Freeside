@@ -62,13 +62,17 @@ echo "ok   web /healthz 200"
 
 docker run -d --name "$net-tor" --network "$net" "$tor" > /dev/null
 # A cold runner can take well over 30 s to get tor to its listener; 120 s still fails fast enough.
+# Read the logs into a variable first: with pipefail, "docker logs | grep -q" fails when grep
+# exits on the first match and docker logs then dies of SIGPIPE.
+ready="Opened Socks listener connection (ready) on 127.0.0.1:9050"
+tor_logs=""
 for _ in $(seq 1 120); do
-  docker logs "$net-tor" 2>&1 | grep -q "Opened Socks listener connection (ready) on 127.0.0.1:9050" && break
+  tor_logs=$(docker logs "$net-tor" 2>&1 || true)
+  grep -qF "$ready" <<< "$tor_logs" && break
   sleep 1
 done
-docker logs "$net-tor" 2>&1 | grep -q "Opened Socks listener connection (ready) on 127.0.0.1:9050" \
-  || { docker logs "$net-tor" 2>&1 | tail -20; fail "tor did not open its SOCKS listener"; }
-listeners=$(docker logs "$net-tor" 2>&1 | grep -c "Opened .* listener" || true)
+grep -qF "$ready" <<< "$tor_logs" || { tail -20 <<< "$tor_logs"; fail "tor did not open its SOCKS listener"; }
+listeners=$(grep -c "Opened .* listener" <<< "$tor_logs" || true)
 [ "$listeners" = 1 ] || fail "tor opened $listeners listeners; expected only SOCKS on 127.0.0.1:9050"
 docker exec "$net-tor" bash -c 'exec 3<>/dev/tcp/127.0.0.1/9050' || fail "nothing accepts on 127.0.0.1:9050"
 echo "ok   tor SOCKS listener on 127.0.0.1:9050 only"

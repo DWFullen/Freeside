@@ -177,6 +177,67 @@ public sealed class OrderServiceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task When_one_rail_pays_a_dual_rail_order_the_other_request_is_cancelled()
+    {
+        var (order, first) = await CheckoutAsync();
+        var second = await InvoiceAsync(order);
+        var outbox = new CapturingOutbox();
+
+        _rail.Set(second, S.Settled);
+        await RefreshAsync(second, outbox);
+        var message = Assert.Single(outbox.Messages);
+        Assert.Equal(DualRailObserver.MessageType, message.Type);
+
+        await using (var db = PostgresFixture.CreateContext(postgres.AppConnectionString))
+        {
+            await new DualRailCancelHandler(db, Service(db), NullLogger<DualRailCancelHandler>.Instance).HandleAsync(message, Ct);
+        }
+
+        Assert.Equal([first.ExternalId], _rail.Cancelled);
+        Assert.Equal(1L, await CountAsync("SELECT count(*) FROM rail_invoices WHERE order_ref = (SELECT replace(id::text, '-', '') FROM orders WHERE id = @id) AND cancel_requested", order.Id));
+        var row = await OrderAsync(order.Id);
+        Assert.Equal((OrderState.Paid, false), (row.State, row.OverPaid));
+        Assert.Equal([EntitlementStatus.Active], await EntitlementStatusesAsync(order.Id));
+
+        // Running the message again (a redelivery) cancels nothing more.
+        await using (var db = PostgresFixture.CreateContext(postgres.AppConnectionString))
+        {
+            await new DualRailCancelHandler(db, Service(db), NullLogger<DualRailCancelHandler>.Instance).HandleAsync(message, Ct);
+        }
+
+        Assert.Single(_rail.Cancelled);
+    }
+
+    [Fact]
+    public async Task An_order_with_one_request_queues_no_cancel()
+    {
+        var (_, invoice) = await CheckoutAsync();
+        var outbox = new CapturingOutbox();
+
+        _rail.Set(invoice, S.Settled);
+        await RefreshAsync(invoice, outbox);
+
+        Assert.Empty(outbox.Messages);
+    }
+
+    [Fact]
+    public async Task Both_rails_settling_at_once_grant_once_charge_one_fee_and_flag_the_order_overpaid()
+    {
+        var (order, first) = await CheckoutAsync();
+        var second = await InvoiceAsync(order);
+        _rail.Set(first, S.Settled);
+        _rail.Set(second, S.Settled);
+
+        await Task.WhenAll(RefreshAsync(first), RefreshAsync(second));
+
+        var row = await OrderAsync(order.Id);
+        Assert.Equal((OrderState.Paid, true), (row.State, row.OverPaid));
+        Assert.Equal([EntitlementStatus.Active], await EntitlementStatusesAsync(order.Id));
+        Assert.Equal(1L, await CountAsync("SELECT count(*) FROM ledger_entries WHERE entry_type = 'fee.accrued' AND reason = 'order ' || @id::text", order.Id));
+        Assert.Equal(1L, await CountAsync("SELECT count(*) FROM receipts WHERE order_id = @id", order.Id));
+    }
+
+    [Fact]
     public async Task Refusing_checkout_closes_the_order()
     {
         var (order, _) = await CheckoutAsync(withInvoice: false);
@@ -247,17 +308,18 @@ public sealed class OrderServiceTests(PostgresFixture postgres)
         return invoice.Ref;
     }
 
-    private async Task RefreshAsync(RailInvoiceRef invoice)
+    private async Task RefreshAsync(RailInvoiceRef invoice, Core.Messaging.IOutbox? outbox = null)
     {
         await using var db = PostgresFixture.CreateContext(postgres.AppConnectionString);
-        await Service(db).RefreshAsync(invoice, "test", "delivery-" + Guid.NewGuid().ToString("N"), Ct);
+        await Service(db, outbox: outbox).RefreshAsync(invoice, "test", "delivery-" + Guid.NewGuid().ToString("N"), Ct);
     }
 
-    private PaymentService Service(FreesideDbContext db, ILedgerWriter? ledger = null)
+    private PaymentService Service(FreesideDbContext db, ILedgerWriter? ledger = null, Core.Messaging.IOutbox? outbox = null)
     {
         ledger ??= new EfLedgerWriter(db);
         var orders = new OrderService(db, new EfUnitOfWork(db), ledger, TimeProvider.System, NullLogger<OrderService>.Instance);
-        return new PaymentService(db, new EfUnitOfWork(db), ledger, [_rail], [orders], TimeProvider.System, NullLogger<PaymentService>.Instance);
+        IPaymentObserver[] observers = outbox is null ? [orders] : [orders, new DualRailObserver(db, outbox)];
+        return new PaymentService(db, new EfUnitOfWork(db), ledger, [_rail], observers, TimeProvider.System, NullLogger<PaymentService>.Instance);
     }
 
     private static OrderService Orders(FreesideDbContext db) =>
@@ -357,6 +419,21 @@ public sealed class OrderServiceTests(PostgresFixture postgres)
             return Task.FromResult(new RailInvoiceSnapshot(invoice, state, conditions));
         }
 
-        public Task CancelAsync(RailInvoiceRef invoice, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public List<string> Cancelled { get; } = [];
+
+        public Task CancelAsync(RailInvoiceRef invoice, CancellationToken cancellationToken = default)
+        {
+            Cancelled.Add(invoice.ExternalId);
+            _states[invoice.ExternalId] = (S.Expired, C.None);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class CapturingOutbox : Core.Messaging.IOutbox
+    {
+        public List<Core.Messaging.WorkItem> Messages { get; } = [];
+
+        public void Add(string messageType, string payloadJson, string? correlationId = null) =>
+            Messages.Add(new Core.Messaging.WorkItem(Messages.Count + 1, messageType, payloadJson, 1, correlationId));
     }
 }

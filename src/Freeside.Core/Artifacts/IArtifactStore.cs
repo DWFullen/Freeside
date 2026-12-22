@@ -21,7 +21,9 @@ public sealed record ArtifactRef
     public string FileName { get; }
 
     /// <summary>The object key: <c>sha256/{hex}</c>. Immutable, never overwritten (AGENTS.md §5.2).</summary>
-    public string Key => $"sha256/{Sha256}";
+    public string Key => KeyFor(Sha256);
+
+    public static string KeyFor(string sha256) => $"sha256/{sha256}";
 }
 
 /// <summary>

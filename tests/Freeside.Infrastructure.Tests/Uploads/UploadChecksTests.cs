@@ -1,9 +1,11 @@
+using Freeside.Core.Artifacts;
 using Freeside.Core.Bitcoin;
 using Freeside.Core.Catalog;
 using Freeside.Core.Ledger;
 using Freeside.Core.Persistence;
 using Freeside.Core.Uploads;
 using Freeside.Infrastructure.Accounts;
+using Freeside.Infrastructure.Artifacts;
 using Freeside.Infrastructure.Ledger;
 using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Payouts;
@@ -20,7 +22,7 @@ using Microsoft.Extensions.Options;
 
 namespace Freeside.Infrastructure.Tests.Uploads;
 
-/// <summary>Type by content, size limits, review after repeated violations (#105), the malware scan (#106) and signed manifests (#107), on the local fake quarantine.</summary>
+/// <summary>Type by content, size limits, review after repeated violations (#105), the malware scan (#106) and signed manifests (#107) and promotion (#108), on the local fake quarantine and artifact store.</summary>
 [Collection(nameof(PostgresDatabase))]
 public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -63,6 +65,10 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         services.AddScoped<UploadReviews>();
         services.AddScoped<UploadChecks>();
         services.AddScoped<UploadPipeline>();
+        services.AddScoped<UploadPromotion>();
+        services.AddSingleton(Options.Create(new ArtifactOptions { Adapter = ArtifactOptions.FakeAdapter, FakeRoot = Path.Combine(_root, "artifacts") }));
+        services.AddSingleton<FakeArtifactStore>();
+        services.AddSingleton<IArtifactPublisher>(p => p.GetRequiredService<FakeArtifactStore>());
         services.AddSingleton<FakeMalwareScanResults>();
         services.AddSingleton<IMalwareScanResults>(p => p.GetRequiredService<FakeMalwareScanResults>());
         services.AddSingleton(Options.Create(new BitcoinOptions { Network = "regtest" }));
@@ -385,6 +391,107 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Contains(reason, upload.RejectReason, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_verified_build_is_published_at_its_hash_with_its_manifest_and_leaves_quarantine()
+    {
+        var (account, title) = await SeedAsync();
+        var content = Zip(300);
+        var id = await VerifiedAsync(account, title, "1.0", content);
+
+        Assert.True(await With<UploadPromotion, bool>(p => p.PromoteAsync(id, Ct)));
+
+        var upload = await UploadRowAsync(id);
+        Assert.Equal(UploadState.Promoted, upload.State);
+        await using var db = PostgresFixture.CreateContext(postgres.SuperuserConnectionString);
+        var build = db.Builds.Single(b => b.Id == upload.BuildId);
+        Assert.Equal((title, BuildOs.Windows, "1.0", upload.Sha256, 300L, "game.zip"), (build.TitleId, build.Os, build.Version, build.ArtifactSha256, build.SizeBytes, build.FileName));
+        Assert.Equal(upload.ManifestJson, build.ManifestJson);
+        Assert.Equal(BuildManifest.Sums(upload.Sha256!, "game.zip"), build.Sums);
+
+        var published = ArtifactPath(upload.Sha256!);
+        Assert.Equal(content, await File.ReadAllBytesAsync(published, Ct));
+        Assert.True(File.GetAttributes(published).HasFlag(FileAttributes.ReadOnly));
+        await Assert.ThrowsAsync<FileNotFoundException>(async () => await (await Store().OpenReadAsync(upload.BlobName, Ct)).DisposeAsync());
+        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM ledger_entries WHERE subject_id = '{id}' AND entry_type = 'build-upload.promoted' AND reason LIKE 'published at sha256/{upload.Sha256}%'"));
+
+        Assert.False(await With<UploadPromotion, bool>(p => p.PromoteAsync(id, Ct)));
+        Assert.Equal(1, db.Builds.Count(b => b.ArtifactSha256 == upload.Sha256));
+    }
+
+    [Fact]
+    public async Task A_promotion_cut_off_after_publishing_finishes_on_retry()
+    {
+        var (account, title) = await SeedAsync();
+        var content = Zip(301);
+        var id = await VerifiedAsync(account, title, "1.0", content);
+        var upload = await UploadRowAsync(id);
+
+        // The earlier pass published and deleted quarantine, then stopped before recording the build.
+        await using (var stream = new MemoryStream(content))
+        {
+            Assert.Equal(PublishOutcome.Published, (await Artifacts().PublishAsync(upload.Sha256!, content.Length, stream, Ct)).Outcome);
+        }
+
+        await Store().DeleteAsync(upload.BlobName, Ct);
+
+        Assert.True(await With<UploadPromotion, bool>(p => p.PromoteAsync(id, Ct)));
+        Assert.Equal(UploadState.Promoted, (await UploadRowAsync(id)).State);
+        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM ledger_entries WHERE subject_id = '{id}' AND entry_type = 'build-upload.promoted' AND reason LIKE 'reused the existing object%'"));
+    }
+
+    [Fact]
+    public async Task The_same_bytes_in_two_versions_share_one_object_which_is_never_rewritten()
+    {
+        var (account, title) = await SeedAsync();
+        var content = Zip(302);
+        var first = await VerifiedAsync(account, title, "1.0", content);
+        Assert.True(await With<UploadPromotion, bool>(p => p.PromoteAsync(first, Ct)));
+        var sha = (await UploadRowAsync(first)).Sha256!;
+        var written = File.GetLastWriteTimeUtc(ArtifactPath(sha));
+
+        var second = await VerifiedAsync(account, title, "1.1", content);
+        Assert.True(await With<UploadPromotion, bool>(p => p.PromoteAsync(second, Ct)));
+
+        Assert.Equal(written, File.GetLastWriteTimeUtc(ArtifactPath(sha)));
+        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM ledger_entries WHERE subject_id = '{second}' AND reason LIKE 'reused the existing object%'"));
+        await using var tampered = new MemoryStream(Zip(303));
+        Assert.Equal(PublishOutcome.AlreadyPresent, (await Artifacts().PublishAsync(sha, 303, tampered, Ct)).Outcome);
+        Assert.Equal(content, await File.ReadAllBytesAsync(ArtifactPath(sha), Ct));
+    }
+
+    [Fact]
+    public async Task Bytes_changed_after_the_checks_are_never_published()
+    {
+        var (account, title) = await SeedAsync();
+        var id = await VerifiedAsync(account, title, "1.0", Zip(304));
+        var upload = await UploadRowAsync(id);
+        var blob = Path.Combine(_root, "blobs", Convert.ToHexStringLower(System.Text.Encoding.UTF8.GetBytes(upload.BlobName)));
+        Assert.True(File.Exists(blob));
+        var swapped = Zip(304);
+        swapped[^1] ^= 0xff;
+        await File.WriteAllBytesAsync(blob, swapped, Ct);
+
+        Assert.False(await With<UploadPromotion, bool>(p => p.PromoteAsync(id, Ct)));
+
+        var rejected = await UploadRowAsync(id);
+        Assert.Equal(UploadState.Rejected, rejected.State);
+        Assert.Contains("changed after it was checked", rejected.RejectReason, StringComparison.Ordinal);
+        Assert.False(File.Exists(ArtifactPath(upload.Sha256!)));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, "artifacts", "sha256"), "*.partial"));
+        Assert.False(File.Exists(blob));
+    }
+
+    [Fact]
+    public async Task A_verified_upload_missing_from_quarantine_and_storage_is_rejected_not_published()
+    {
+        var (account, title) = await SeedAsync();
+        var id = await VerifiedAsync(account, title, "1.0", Zip(305));
+        await Store().DeleteAsync((await UploadRowAsync(id)).BlobName, Ct);
+
+        Assert.False(await With<UploadPromotion, bool>(p => p.PromoteAsync(id, Ct)));
+        Assert.Equal(UploadState.Rejected, (await UploadRowAsync(id)).State);
+    }
+
     [Theory]
     [InlineData(1, 1)]
     [InlineData(5_000, 7)]
@@ -466,6 +573,20 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     private Task<long> CountAsync(string sql) => PostgresFixture.ScalarAsync<long>(postgres.SuperuserConnectionString, sql);
+
+    private FakeArtifactStore Artifacts() => _services.GetRequiredService<FakeArtifactStore>();
+
+    private string ArtifactPath(string sha256) => Path.Combine(_root, "artifacts", "sha256", sha256);
+
+    private async Task<Guid> VerifiedAsync(Guid account, Guid title, string version, byte[] content)
+    {
+        var id = await UploadAsync(account, title, BuildOs.Windows, version, "game.zip", content);
+        await RunPipelineAsync();
+        await SignAsync(account, id);
+        await RunPipelineAsync();
+        Assert.Equal(UploadState.Verified, (await UploadRowAsync(id)).State);
+        return id;
+    }
 
     private string PubKeyOf(Guid account) => SignedConfigs.PubKeyOf(_keys[account].Secret);
 

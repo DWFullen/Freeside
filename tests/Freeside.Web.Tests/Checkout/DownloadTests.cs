@@ -179,7 +179,31 @@ public sealed class DownloadTests(AuthServices services) : IDisposable
     }
 
     /// <summary>Buys a new title (as a guest, the claim code is opened in this client) with one real artifact.</summary>
-    private async Task<(Guid Build, byte[] Content)> OwnedBuildAsync(AuthWebFactory factory, HttpClient client)
+    [Fact]
+    public async Task The_checksum_and_signed_manifest_are_published_next_to_the_build()
+    {
+        await using var factory = new AuthWebFactory(services, Settings());
+        using var client = factory.CreateClient();
+        await SignedIn.AccountAsync(services, client);
+        var (build, content) = await OwnedBuildAsync(factory, client, manifestJson: "{\"kind\":8812}");
+        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content));
+
+        var library = await client.GetStringAsync(_library, Ct);
+        Assert.Contains($"/builds/{build}/SHA256SUMS", library, StringComparison.Ordinal);
+        Assert.Contains($"/builds/{build}/manifest.json", library, StringComparison.Ordinal);
+
+        using var anonymous = factory.CreateClient();
+        using var sums = await anonymous.GetAsync(new Uri($"/builds/{build}/SHA256SUMS", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.OK, sums.StatusCode);
+        Assert.Equal($"{sha} *game-1.0.0.tar.gz\n", await sums.Content.ReadAsStringAsync(Ct));
+        Assert.Contains("immutable", sums.Headers.CacheControl?.ToString(), StringComparison.Ordinal);
+        Assert.Equal("{\"kind\":8812}", await anonymous.GetStringAsync(new Uri($"/builds/{build}/manifest.json", UriKind.Relative), Ct));
+
+        using var missing = await anonymous.GetAsync(new Uri($"/builds/{Guid.NewGuid()}/SHA256SUMS", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    private async Task<(Guid Build, byte[] Content)> OwnedBuildAsync(AuthWebFactory factory, HttpClient client, string? manifestJson = null)
     {
         var title = await CheckoutSeed.ListedTitleAsync(services.AppConnectionString, PriceAmount.Usd(500));
         var token = await LoginLinkTests.AntiforgeryTokenAsync(client, title.StartPage);
@@ -211,7 +235,7 @@ public sealed class DownloadTests(AuthServices services) : IDisposable
         var content = System.Security.Cryptography.RandomNumberGenerator.GetBytes(64 * 1024);
         var sha = await factory.Services.GetRequiredService<FakeArtifactStore>().AddAsync(content, Ct);
         var titleId = await CheckoutSeed.TitleIdAsync(services.AppConnectionString, title);
-        var build = await CheckoutSeed.AddBuildAsync(services.AppConnectionString, titleId, "1.0.0", sha, content.Length, "game-1.0.0.tar.gz");
+        var build = await CheckoutSeed.AddBuildAsync(services.AppConnectionString, titleId, "1.0.0", sha, content.Length, "game-1.0.0.tar.gz", manifestJson);
         return (build, content);
     }
 

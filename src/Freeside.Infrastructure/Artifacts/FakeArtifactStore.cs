@@ -12,7 +12,7 @@ namespace Freeside.Infrastructure.Artifacts;
 /// on the web host, where the token is an encrypted, expiring reference to one file. Like R2 it
 /// serves Range requests and nothing but the one object.
 /// </summary>
-public sealed class FakeArtifactStore(IOptions<ArtifactOptions> options, IDataProtectionProvider dataProtection) : IArtifactStore, IFakeService
+public sealed class FakeArtifactStore(IOptions<ArtifactOptions> options, IDataProtectionProvider dataProtection) : IArtifactStore, IArtifactPublisher, IFakeService
 {
     public const string PathPrefix = "/artifacts/fake/";
 
@@ -58,6 +58,73 @@ public sealed class FakeArtifactStore(IOptions<ArtifactOptions> options, IDataPr
         await File.WriteAllBytesAsync(System.IO.Path.Combine(folder, sha), content, cancellationToken).ConfigureAwait(false);
         return sha;
     }
+
+    public Task<bool> ExistsAsync(string sha256, long size, CancellationToken cancellationToken = default)
+    {
+        var file = new FileInfo(PathFor(sha256));
+        return Task.FromResult(file.Exists && file.Length == size);
+    }
+
+    /// <summary>
+    /// Like R2's conditional multipart upload: the bytes go to a temporary file while they're
+    /// hashed, and only a match is moved to <c>sha256/{hex}</c>, without overwriting. The file is
+    /// then read-only, standing in for the bucket lock.
+    /// </summary>
+    public async Task<PublishResult> PublishAsync(string sha256, long size, Stream content, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var path = PathFor(sha256);
+        if (File.Exists(path))
+        {
+            return new PublishResult(PublishOutcome.AlreadyPresent);
+        }
+
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".partial";
+        try
+        {
+            using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            long written = 0;
+            await using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            {
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await content.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    hash.AppendData(buffer.AsSpan(0, read));
+                    await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                    written += read;
+                }
+            }
+
+            var actual = Convert.ToHexStringLower(hash.GetHashAndReset());
+            if (written != size || !string.Equals(actual, sha256, StringComparison.Ordinal))
+            {
+                return new PublishResult(PublishOutcome.HashMismatch, $"read {written} bytes with SHA-256 {actual}");
+            }
+
+            try
+            {
+                File.Move(temp, path, overwrite: false);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                return new PublishResult(PublishOutcome.AlreadyPresent);
+            }
+
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            return new PublishResult(PublishOutcome.Published);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
+    private string PathFor(string sha256) =>
+        Freeside.Core.Catalog.Build.IsSha256(sha256)
+            ? System.IO.Path.Combine(Root, "sha256", sha256)
+            : throw new ArgumentException("An artifact is addressed by its SHA-256, in lowercase hex.", nameof(sha256));
 
     private ITimeLimitedDataProtector Protector() => dataProtection.CreateProtector(_purpose).ToTimeLimitedDataProtector();
 

@@ -2,6 +2,7 @@ using Freeside.Core.Artifacts;
 using Freeside.Core.Orders;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -117,6 +118,29 @@ public static class ArtifactServiceCollectionExtensions
             case ArtifactOptions.FakeAdapter:
                 Core.Fakes.FakeServiceCollectionExtensions.AddFake<IArtifactStore, FakeArtifactStore>(services);
                 services.AddSingleton(provider => (FakeArtifactStore)provider.GetRequiredService<IArtifactStore>());
+                break;
+        }
+
+        return services;
+    }
+
+    /// <summary>
+    /// Promotion's write side (#108), for the worker: <see cref="IArtifactPublisher"/> by
+    /// <c>Artifacts:Adapter</c>. R2 needs the write token; without it, nothing is promoted.
+    /// </summary>
+    public static IServiceCollection AddFreesideArtifactPublishing(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddOptions<ArtifactOptions>().BindConfiguration(ArtifactOptions.SectionName).ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ArtifactOptions>, ArtifactOptionsValidator>());
+        switch (configuration[$"{ArtifactOptions.SectionName}:Adapter"])
+        {
+            case ArtifactOptions.R2Adapter when !string.IsNullOrWhiteSpace(configuration[$"{ArtifactOptions.SectionName}:R2:WriteAccessKeyId"]):
+                services.AddSingleton<IArtifactPublisher, R2ArtifactPublisher>();
+                break;
+            case ArtifactOptions.FakeAdapter:
+                Core.Fakes.FakeServiceCollectionExtensions.AddFake<IArtifactPublisher, FakeArtifactStore>(services);
                 break;
         }
 

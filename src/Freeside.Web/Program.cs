@@ -58,6 +58,7 @@ app.MapHealthChecks("/healthz");
 app.MapBtcpayWebhooks();
 app.MapCheckoutStatus();
 app.MapFakeArtifacts();
+app.MapBuildManifests();
 app.MapFakeQuarantine();
 app.MapPayoutTransparency();
 app.MapRazorPages();

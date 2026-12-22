@@ -23,8 +23,10 @@ public static class UploadServiceCollectionExtensions
         services.TryAddScoped<UploadReviews>();
         services.TryAddScoped<UploadChecks>();
         services.TryAddScoped<UploadPipeline>();
+        services.TryAddScoped<UploadPromotion>();
         if (worker)
         {
+            services.AddHostedService<UploadPromotionService>();
             services.AddHostedService<UploadMaintenance>();
             services.AddHostedService<UploadPipelineService>();
         }

@@ -1,0 +1,8 @@
+@page "/policies/{slug}"
+@model Freeside.Web.Pages.Policies.ShowModel
+@{
+    ViewData["Title"] = Model.Title;
+}
+<article data-testid="policy">
+  @Model.Body
+</article>

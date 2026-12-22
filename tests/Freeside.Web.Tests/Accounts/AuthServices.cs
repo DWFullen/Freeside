@@ -16,7 +16,7 @@ namespace Freeside.Web.Tests.Accounts;
 public sealed partial class AuthServices : IAsyncLifetime
 {
     /// <summary>Same image and digest as mailpit in tools/regtest/compose.yml.</summary>
-    public const string MailpitImage = "axllent/mailpit:v1.31.3@sha256:ed9b00c609e77e99c79b93f1178255ebc271868920f2c69a8d166bd5634ed10d";
+    public const string MailpitImage = "axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721";
 
     private static readonly TimeSpan _emailTimeout = TimeSpan.FromSeconds(20);
 

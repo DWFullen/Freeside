@@ -78,6 +78,3 @@ public sealed class PostgresFixture : IAsyncLifetime
         return (T)(await command.ExecuteScalarAsync())!;
     }
 }
-
-[CollectionDefinition(nameof(PostgresDatabase))]
-public sealed class PostgresDatabase : ICollectionFixture<PostgresFixture>;

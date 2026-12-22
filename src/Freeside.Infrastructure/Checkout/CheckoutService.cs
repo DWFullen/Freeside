@@ -73,6 +73,7 @@ public sealed partial class CheckoutService(
     FreesideDbContext db,
     OrderService orders,
     CheckoutRails rails,
+    Fees.FeeStanding standing,
     IServiceProvider services,
     IOptionsMonitor<FeeOptions> fees,
     TimeProvider time,
@@ -152,11 +153,26 @@ public sealed partial class CheckoutService(
             holder = EntitlementHolder.ForClaimTokenHash(ClaimTokens.Hash(claimToken));
         }
 
+        // §4.5 step 1: a developer without a mandate sells against pool plus grace, so the fee is held
+        // now. One with a mandate is never refused for balance reasons (P7).
+        var reserveFee = !await standing.HasMandateAsync(item.Developer.Id, cancellationToken).ConfigureAwait(false);
         var correlationId = "checkout-" + Guid.NewGuid().ToString("N");
         var (order, lines) = Order.Create(
             Guid.NewGuid(), item.Developer.Id, holder, [(item.Title.Id, quote)], fees.CurrentValue.RevenueShareBps,
-            reserveFee: false, request.UsState, request.Zip, correlationId, time.GetUtcNow());
-        await orders.CreateAsync(order, lines, cancellationToken).ConfigureAwait(false);
+            reserveFee, request.UsState, request.Zip, correlationId, time.GetUtcNow());
+        try
+        {
+            await orders.CreateAsync(
+                order,
+                lines,
+                reserveFee ? ct => standing.RequireRoomAsync(order.DeveloperId, order.FeeMinor, ct) : null,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Fees.FeeAllowanceExceededException ex)
+        {
+            await standing.ReviewAsync(order.DeveloperId, correlationId, CancellationToken.None).ConfigureAwait(false);
+            throw new CheckoutRefusedException("This developer can't take new sales right now. Please try again later.", ex);
+        }
 
         try
         {

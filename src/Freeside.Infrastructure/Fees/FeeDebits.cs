@@ -116,6 +116,9 @@ public sealed partial class FeeDebits(
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
                 db.FeeMandates.Add(mandate);
                 await ledger.AppendAsync(MandateEntry(mandate, "fee-mandate.linked", $"{debitClass}, authorization {authorizationVersion}", correlationId), ct).ConfigureAwait(false);
+
+                // A grace pause ends as soon as a mandate exists (P7).
+                outbox.Add(FeeStanding.ReviewMessageType, JsonSerializer.Serialize(new FeeStanding.ReviewRequested(developerId)), correlationId);
             },
             cancellationToken).ConfigureAwait(false);
         return mandate;
@@ -458,6 +461,7 @@ internal sealed partial class FeeDebitScheduler(IServiceScopeFactory scopes, IOp
             {
                 using var scope = scopes.CreateScope();
                 await scope.ServiceProvider.GetRequiredService<FeeDebits>().RunOnceAsync(stoppingToken).ConfigureAwait(false);
+                await scope.ServiceProvider.GetRequiredService<FeeStanding>().ReviewAllAsync(stoppingToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

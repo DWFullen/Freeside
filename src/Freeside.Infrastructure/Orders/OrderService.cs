@@ -38,13 +38,22 @@ public sealed class OrderService(
     public const string SystemActor = "system";
 
     /// <summary>Saves a new order and its lines (made by <see cref="Order.Create"/>), with its ledger entries.</summary>
-    public Task CreateAsync(Order order, IReadOnlyList<OrderLine> lines, CancellationToken cancellationToken = default)
+    /// <param name="guard">
+    /// Runs first, in the same transaction, for example to check and lock the developer's fee
+    /// allowance before the hold is written (#112). Throwing rolls everything back.
+    /// </param>
+    public Task CreateAsync(Order order, IReadOnlyList<OrderLine> lines, Func<CancellationToken, Task>? guard = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(lines);
         return unitOfWork.ExecuteAsync(
             async ct =>
             {
+                if (guard is not null)
+                {
+                    await guard(ct).ConfigureAwait(false);
+                }
+
                 db.Orders.Add(order);
                 db.OrderLines.AddRange(lines);
                 await AppendAsync(OrderEntry(order, "order.created", null, order.State, "checkout", null, SystemActor, null, $"order:{order.Id}:created", withAmounts: true), ct).ConfigureAwait(false);

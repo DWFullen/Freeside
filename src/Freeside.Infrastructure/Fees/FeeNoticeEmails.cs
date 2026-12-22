@@ -88,3 +88,44 @@ internal sealed class SalesPausedEmailHandler(FreesideDbContext db, IEmailSender
         Buyers who already own your titles keep them and can still download every build. Sales resume once this is resolved; see /developer/fees.
         """);
 }
+
+internal sealed class PoolLowEmailHandler(FreesideDbContext db, IEmailSender sender, Microsoft.Extensions.Options.IOptions<Accounts.AuthOptions> auth)
+    : FeeNoticeEmailHandler<FeeStanding.PoolLow>(db, sender)
+{
+    public override string MessageType => FeeStanding.PoolLowMessageType;
+
+    protected override Guid DeveloperOf(FeeStanding.PoolLow notice) => notice.DeveloperId;
+
+    protected override (string Subject, string Body) Compose(FeeStanding.PoolLow notice)
+    {
+        // The worker learns the site's origin from Auth:PublicOrigin; without it the link is relative.
+        var link = string.IsNullOrEmpty(auth.Value.PublicOrigin)
+            ? FeeLinks.TopUp(new Uri("https://freeside.invalid"), notice.TopUpMinor)["https://freeside.invalid".Length..]
+            : FeeLinks.TopUp(auth.Value.GetPublicOrigin(), notice.TopUpMinor);
+        var subject = notice.Level == PoolLevel.Empty
+            ? "Freeside: your prepaid fee pool is empty"
+            : $"Freeside: your prepaid fee pool is down to {Usd(Math.Max(0, notice.BalanceMinor))}";
+        var state = notice.Level == PoolLevel.Empty
+            ? $"Your prepaid fee pool is empty. New sales now draw on your {Usd(notice.GraceMinor)} grace allowance; once that is used, new sales pause until you top up or link a bank account."
+            : $"Your prepaid fee pool is at {Usd(notice.BalanceMinor)}, against a target of {Usd(notice.TargetMinor)}.";
+        return (subject, $"""
+            {state}
+
+            Top up {Usd(notice.TopUpMinor)} with bitcoin in one tap: {link}
+
+            Or link a bank account for ACH collection, and the pool can stay at zero. Buyers who already own your titles keep them whatever happens.
+            """);
+    }
+}
+
+/// <summary>Links into the developer fee page.</summary>
+public static class FeeLinks
+{
+    /// <summary>The fee page with the top-up form filled in, rounded up to whole dollars within the top-up limits. Paying still takes one tap and a POST.</summary>
+    public static string TopUp(Uri publicOrigin, long usdCents)
+    {
+        ArgumentNullException.ThrowIfNull(publicOrigin);
+        var dollars = Math.Clamp((usdCents + 99) / 100, PlatformPayments.MinTopUp.MinorUnits / 100, PlatformPayments.MaxTopUp.MinorUnits / 100);
+        return new Uri(publicOrigin, $"/developer/fees?topup={dollars}#top-up").ToString();
+    }
+}

@@ -4,6 +4,7 @@
     "Freeside.Worker": {
       "commandName": "Project",
       "environmentVariables": {
+        "Auth__PublicOrigin": "http://localhost:5080",
         "Bitcoin__Network": "regtest",
         "DOTNET_ENVIRONMENT": "Development",
         "Database__Authentication": "Password",

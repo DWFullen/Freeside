@@ -46,6 +46,11 @@ on:
         type: string
         required: false
         default: ""
+      operator-account-ids:
+        description: JSON list of account IDs allowed into /operator (OPERATOR_ACCOUNT_IDS_<ENV>). Each environment has its own database, so its own IDs.
+        type: string
+        required: false
+        default: ""
       disabled-rails:
         description: JSON list of rails the kill switch turns off (DISABLED_RAILS_<ENV>), for example ["strike"].
         type: string
@@ -76,7 +81,7 @@ env:
   TF_VAR_operator_ip_ranges: ${{ vars.OPERATOR_IP_RANGES || '[]' }}
   TF_VAR_images: ${{ inputs.images || '{"web":"","worker":"","tor":""}' }}
   TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-  TF_VAR_operator_account_ids: ${{ vars.OPERATOR_ACCOUNT_IDS || '[]' }}
+  TF_VAR_operator_account_ids: ${{ inputs.operator-account-ids || '[]' }}
   TF_VAR_secrets_ready: ${{ inputs.secrets-ready || '[]' }}
   TF_VAR_disabled_rails: ${{ inputs.disabled-rails || '[]' }}
   TF_VAR_btcpay_platform_store_id: ${{ inputs.btcpay-store-id }}

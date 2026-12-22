@@ -127,5 +127,6 @@ operator group (also an administrator) and start the job again.
 ## 10. Operator account
 
 Sign in to the site with a passkey, copy your account ID from `/account`, and
-put it in the GitHub variable `OPERATOR_ACCOUNT_IDS` as a JSON list
+put it in the GitHub repository variable `OPERATOR_ACCOUNT_IDS_DEV` (`_UAT`, `_PROD`
+for the others: each environment has its own database, so its own IDs) as a JSON list
 (placeholder `operator-accounts`, #80), and re-run the apply.

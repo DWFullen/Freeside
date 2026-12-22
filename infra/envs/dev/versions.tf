@@ -18,6 +18,10 @@ terraform {
       source  = "hashicorp/random"
       version = "= 3.9.1"
     }
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "= 5.26.0"
+    }
     time = {
       source  = "hashicorp/time"
       version = "= 0.14.2"

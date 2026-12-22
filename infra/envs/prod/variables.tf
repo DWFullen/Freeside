@@ -43,3 +43,8 @@ variable "operator_account_ids" {
   type        = list(string)
   default     = []
 }
+
+variable "cloudflare_account_id" {
+  description = "PLACEHOLDER(cloudflare-account-id): the Cloudflare account ID (variable CLOUDFLARE_ACCOUNT_ID). The API token comes from CLOUDFLARE_API_TOKEN, never a variable."
+  type        = string
+}

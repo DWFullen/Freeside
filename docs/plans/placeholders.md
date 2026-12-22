@@ -17,7 +17,7 @@ Rules (`docs/plans/phase-0.md`, ADR 0012, ADR 0013):
 
 ## Phase 0
 
-**Filled:** `domain` is `freesidegames.com` (D18, ADR 0011, 2026-12-21). Production sets `Auth:PublicOrigin`, `Auth:Passkeys:ServerDomain` and `Email:From` in `appsettings.Production.json`. Front Door custom domains (PR 8c): `freesidegames.com` (prod), `uat.freesidegames.com` and `dev.freesidegames.com`, in each environment's `locals`. Still to come: the R2 CORS origin (PR 9), and the Lightning Login host (Phase 2), which is the same name.
+**Filled:** `domain` is `freesidegames.com` (D18, ADR 0011, 2026-12-21). Production sets `Auth:PublicOrigin`, `Auth:Passkeys:ServerDomain` and `Email:From` in `appsettings.Production.json`. Front Door custom domains (PR 8c): `freesidegames.com` (prod), `uat.freesidegames.com` and `dev.freesidegames.com`, in each environment's `locals`. The R2 CORS origin is the same host per environment (PR 9). Still to come:, and the Lightning Login host (Phase 2), which is the same name.
 
 "PR" is the Phase 0 PR that introduces the placeholder into code. Until then the entry is only planned.
 
@@ -40,7 +40,7 @@ Rules (`docs/plans/phase-0.md`, ADR 0012, ADR 0013):
 | `strike-api` | Strike API key and webhook secret (D8) | Key Vault secrets `strike-api-key`, `strike-webhook-secret` | `FakeStrikeRail` | The Strike rail | 6 | yes |
 | `strike-business` | The platform's Strike Business handle for receiving its own Lightning payments (listing fees, top-ups; `project.md` §4.6, D8) | `Platform:Payments:StrikeAccount` (not secret) | `FakeStrikeRail` with any handle; on-chain through `Platform:Payments:OnchainStoreId` | Lightning payments to the platform | #110 | yes |
 | `ach-provider` | ACH provider credentials and webhook secret (D12) | Key Vault secrets `ach-api-key`, `ach-webhook-secret` | `FakeFeeCollector` | ACH fee collection | 6 | yes |
-| `cloudflare-account-id` | Cloudflare account ID | GitHub variable → `TF_VAR_cloudflare_account_id` | None | R2 plan and apply | 9 | no |
+| `cloudflare-account-id` | Cloudflare account ID | GitHub variable `CLOUDFLARE_ACCOUNT_ID` → `TF_VAR_cloudflare_account_id` | None: plans fail validation until it is set | R2 plan and apply | 9 | yes |
 | `cloudflare-api-token` | A read-only and a read-write API token per environment | Ops Key Vault secrets `cloudflare-api-token-<env>-read` and `-write` → `CLOUDFLARE_API_TOKEN` in CI | None | R2 plan and apply | 9 | no |
 | `r2-s3-credentials` | R2 access key ID and secret per environment, created outside Terraform | App Key Vault secrets `r2-access-key-id`, `r2-secret-access-key` | `FakeArtifactStore` (local disk, regtest only; `Artifacts:Adapter=Fake`) | Downloads in Azure | 9 | yes |
 | `r2-s3-write-credentials` | A second R2 access key per environment, scoped to object read and write on the builds bucket, for the worker only; plus an indefinite bucket lock on the `sha256/` prefix so a published build can't be overwritten or deleted (#108) | Worker Key Vault secrets `r2-write-access-key-id`, `r2-write-secret-access-key` → `Artifacts:R2:WriteAccessKeyId`, `WriteSecretAccessKey` | `FakeArtifactStore` (local disk, read-only files, regtest only) | Build promotion in Azure | 9 | yes |

@@ -24,8 +24,8 @@ locals {
     "btcpay-webhook-secret-platform" = { setting = "Btcpay__Stores__0__WebhookSecret", apps = ["web", "worker"] }
     "btcpay-provisioning-key"        = { setting = "Btcpay__ProvisioningApiKey", apps = ["worker"] } # the web host refuses it (P4)
     "email-smtp-password"            = { setting = "Email__Smtp__Password", apps = ["web", "worker"] }
-    "r2-access-key-id"               = { setting = "Artifacts__R2__AccessKeyId", apps = ["web"] }
-    "r2-secret-access-key"           = { setting = "Artifacts__R2__SecretAccessKey", apps = ["web"] }
+    "r2-access-key-id"               = { setting = "Artifacts__R2__AccessKeyId", apps = ["web", "worker"] } # read-only token
+    "r2-secret-access-key"           = { setting = "Artifacts__R2__SecretAccessKey", apps = ["web", "worker"] }
     "r2-write-access-key-id"         = { setting = "Artifacts__R2__WriteAccessKeyId", apps = ["worker"] }
     "r2-write-secret-access-key"     = { setting = "Artifacts__R2__WriteSecretAccessKey", apps = ["worker"] }
   }

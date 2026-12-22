@@ -8,6 +8,10 @@ provider "azurerm" {
   storage_use_azuread = true
 }
 
+# The token reaches the provider only as CLOUDFLARE_API_TOKEN, read by CI
+# from the ops Key Vault (ADR 0012 rule 1).
+provider "cloudflare" {}
+
 provider "azapi" {
   subscription_id = var.subscription_id
   tenant_id       = var.tenant_id
@@ -44,6 +48,15 @@ locals {
   }
 }
 
+module "artifacts" {
+  source = "../../modules/artifacts"
+
+  environment           = local.environment
+  cloudflare_account_id = var.cloudflare_account_id
+  public_host           = local.settings.public_host
+  lock_indefinitely     = local.environment == "prod"
+}
+
 module "platform" {
   source = "../../modules/platform"
 
@@ -59,4 +72,8 @@ module "platform" {
   images                   = var.images
   secrets_ready            = var.secrets_ready
   operator_account_ids     = var.operator_account_ids
+  app_settings = {
+    Artifacts__R2__Endpoint = module.artifacts.s3_endpoint
+    Artifacts__R2__Bucket   = module.artifacts.bucket
+  }
 }

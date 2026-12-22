@@ -57,6 +57,10 @@ public static class PaymentRailServiceCollectionExtensions
         services.TryAddScoped<OrderService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPaymentObserver, OrderService>(provider => provider.GetRequiredService<OrderService>()));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPaymentObserver, Fees.PlatformPaymentObserver>());
+
+        // After OrderService: when one rail pays a dual-rail order, cancel the other request (#96).
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPaymentObserver, DualRailObserver>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, DualRailCancelHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IInboxHandler, BtcpayInboxHandler>());
         services.TryAddSingleton<BtcpayOnchainRail>();
         services.AddSingleton<IPaymentRail>(provider => provider.GetRequiredService<BtcpayOnchainRail>());

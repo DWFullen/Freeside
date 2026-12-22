@@ -171,7 +171,7 @@ Buyers pay developers directly (`project.md` §4.2, P1). The code in [`src/Frees
 
 - **Rails** (`IPaymentRail`) create invoices and report their state. The rail is the only source of payment state: webhooks only trigger a re-fetch (`AGENTS.md` §2, invariant 2).
 - **`PaymentStateMachine`** maps a re-fetched invoice to the order's payment state (`AGENTS.md` §4.4). It never throws. A move it doesn't expect, such as `Paid` → `Invalid` after a reorg, is applied and sent to manual review (invariant 15).
-- **`RailSelector`** picks the developer's first healthy rail per layer (on-chain, Lightning), and offers on-chain only from $10. `RailHealth` keeps a circuit breaker per rail; `Payments:Rails:<id>:Disabled` is the kill switch.
+- **`RailSelector`** picks the developer's first healthy rail per layer (on-chain, Lightning), and offers on-chain only from $10. `RailHealth` keeps a circuit breaker per rail; `Payments:Rails:<id>:Disabled` is the kill switch (in Azure, the GitHub variable `DISABLED_RAILS_<ENV>`, applied by Terraform). Runbooks for outages, restores and compromises are in [`docs/runbooks`](docs/runbooks/README.md).
 - **The BTCPay rail** (on-chain) is configured under `Btcpay`. Without `Btcpay:BaseUrl` it is held off, and the other rails keep selling.
   - BTCPay sends webhooks to `POST /webhooks/btcpay/{storeId}`. The Web host checks the signature with that store's `Btcpay:Stores` secret, stores the event in the inbox, and the Worker re-fetches the invoice before anything changes.
   - At startup both hosts check the network and settlement policy of each configured store, and refuse to start on a mismatch.

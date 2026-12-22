@@ -63,7 +63,8 @@ locals {
     # downloads fail closed.
     { for k, v in { Artifacts__Adapter = "R2" } : k => v if local.r2_ready },
     { for k, v in { Btcpay__Stores__0__StoreId = var.btcpay_platform_store_id } : k => v if local.btcpay_store_ready },
-  { for i, id in var.operator_account_ids : "Operators__AccountIds__${i}" => id }, var.app_settings)
+    { for i, id in var.operator_account_ids : "Operators__AccountIds__${i}" => id },
+  { for r in var.disabled_rails : "Payments__Rails__${r}__Disabled" => "true" }, var.app_settings)
 
   app_settings = {
     web = merge(local.common_settings, {

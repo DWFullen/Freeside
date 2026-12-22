@@ -105,6 +105,17 @@ variable "operator_account_ids" {
   default     = []
 }
 
+variable "disabled_rails" {
+  description = "Rails turned off by the kill switch (Payments:Rails:<id>:Disabled, payments.md §8.3), for example during a Strike freeze. Not secret."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for r in var.disabled_rails : contains(["strike", "btcpay-onchain", "lnurl-verify"], r)])
+    error_message = "disabled_rails may only name strike, btcpay-onchain or lnurl-verify."
+  }
+}
+
 variable "btcpay_platform_store_id" {
   description = "PLACEHOLDER(btcpay-platform-store-id): the platform store's ID on the environment's BTCPay. Not a secret. Empty until the node exists."
   type        = string

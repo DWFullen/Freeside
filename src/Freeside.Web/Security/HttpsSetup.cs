@@ -10,6 +10,8 @@ namespace Freeside.Web.Security;
 /// behind the TLS-terminating ingress, via X-Forwarded-Proto when <c>Http:TrustForwardedHeaders</c>
 /// is on; and on regtest only, http://localhost, which browsers treat as a secure context and on
 /// which they accept Secure cookies.
+/// Trusting forwarded headers needs <c>Http:FrontDoorId</c> too: without the Front Door check
+/// (<see cref="FrontDoorGuard"/>) a client could reach the origin and set X-Forwarded-For itself.
 /// </summary>
 internal static class HttpsSetup
 {
@@ -33,7 +35,30 @@ internal static class HttpsSetup
 
     public static IApplicationBuilder UseFreesideHttps(this WebApplication app)
     {
-        if (app.Configuration.GetSection(SectionName).GetValue("TrustForwardedHeaders", false))
+        var section = app.Configuration.GetSection(SectionName);
+        var frontDoorId = section["FrontDoorId"];
+        var trustForwarded = section.GetValue("TrustForwardedHeaders", false);
+        if (trustForwarded && string.IsNullOrWhiteSpace(frontDoorId))
+        {
+            throw new InvalidOperationException(
+                "Http:TrustForwardedHeaders needs Http:FrontDoorId, the Front Door profile ID: without it a client could set X-Forwarded-For.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(frontDoorId))
+        {
+            app.Use((context, next) =>
+            {
+                if (FrontDoorGuard.IsAllowed(context, frontDoorId))
+                {
+                    return next(context);
+                }
+
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return Task.CompletedTask;
+            });
+        }
+
+        if (trustForwarded)
         {
             app.UseForwardedHeaders();
         }

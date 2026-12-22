@@ -43,6 +43,13 @@ deviation is listed here with its reason.
 | all envs | Container registry | Public endpoint (admin user and anonymous pull off, Entra RBAC only) | GitHub-hosted runners push images (PR 10) |
 | dev, uat | Postgres | Burstable SKU, no high availability, no geo-redundant backup, 7-day PITR | Cost; signet test data only. Prod is General Purpose, zone-redundant HA, geo-redundant backup, 35-day PITR |
 | dev, uat | Resource locks | None on the vault and database | So test environments can be torn down. Prod has `CanNotDelete` locks, and both keys have `prevent_destroy` everywhere |
+| dev | Container Apps environment | External (public ingress), reachable from Front Door only by the NSG's `AzureFrontDoor.Backend` rule and the app's `X-Azure-FDID` check | Front Door Standard has no Private Link (R6). uat and prod are internal, behind Front Door Premium Private Link |
+| dev | Front Door WAF | Standard: custom rules only (per-IP rate limit, method allow list), no managed rule sets | Managed rules need Premium (about $330 a month base, R6) |
+| uat, prod | Front Door Private Link | The connection to the Container Apps environment must be approved once after the first apply | Azure creates it pending; approving it is an operator step (`docs/runbooks/azure-first-deploy.md`) |
+| all envs | Container Apps | Consumption workload profile only, no dedicated profiles | Cost. The environment is a workload-profile environment, so dedicated profiles can be added without recreating it |
+| all envs | Quarantine storage | Public endpoint (Entra only, shared keys off, user-delegation SAS) | Developers' browsers upload straight to it with a short-lived SAS (#104). CORS allows `PUT` from the site's own origin only |
+| all envs | Quarantine storage | No blob versioning, 7-day soft delete | Quarantined uploads are transient. Promoted builds live in R2 under content-addressed paths |
+| all envs | Worker identity | Storage Blob Data Owner on the quarantine container | It reads Defender's scan verdict, a blob index tag, which only the Owner data role includes. Scoped to that one container |
 | all envs | NSGs | Outbound Internet TCP 443 and 587 allowed from the apps subnet | The app calls Strike, Nostr relays, developers' NIP-05 hosts, R2 and the mail provider, and Tor uses guards on 443 only (PR 8c). Everything else is denied |
 
 ## Keys the providers read back
@@ -58,3 +65,17 @@ turns it back on.
 | envs/* | App Insights instrumentation key and connection string | `local_authentication_disabled = true`: ingestion needs an Entra token |
 | envs/* | Container registry admin password output | `admin_enabled = false`, so there is no admin user |
 | envs/* | Key Vault keys | Only public keys and URIs. Private keys are non-exportable HSM keys |
+| envs/* | Container Apps environment and apps | No keys: the environment logs through Azure Monitor (no workspace key), and secrets are Key Vault references by name |
+| envs/* | Quarantine storage keys | Shared-key access is off, so the account keys can't be used |
+
+## Inputs that live in GitHub, not the repository
+
+| GitHub variable | Feeds | Set by |
+|---|---|---|
+| `OPERATOR_ENTRA_GROUP_ID` | Postgres Entra administrator | The operator, once |
+| `OPERATOR_IP_RANGES` | App Key Vault firewall (JSON list) | The operator, only while setting secret values, then cleared |
+| `APP_SECRETS_READY_<ENV>` | Which app Key Vault secrets are wired into the apps (JSON list) | The operator, after setting each secret's value |
+| `APP_IMAGES_<ENV>` | `{"web","worker","tor"}` image references by digest | The image build (PR 10) |
+
+Until `APP_IMAGES_<ENV>` is set, an environment has its network, data,
+Container Apps environment and Front Door profile, but no apps or origin.

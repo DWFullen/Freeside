@@ -47,21 +47,60 @@ variable "operator_ip_ranges" {
 variable "settings" {
   description = "Per-environment sizing, set in each environment root's locals."
   type = object({
-    address_space         = string
-    postgres_sku          = string
-    postgres_storage_mb   = number
-    postgres_ha           = bool
-    postgres_backup_days  = number
-    postgres_geo_backup   = bool
-    log_retention_days    = number
-    log_daily_cap_gb      = number
-    monthly_budget_usd    = number
-    acr_sku               = string
-    resource_lock_enabled = bool
+    address_space          = string
+    postgres_sku           = string
+    postgres_storage_mb    = number
+    postgres_ha            = bool
+    postgres_backup_days   = number
+    postgres_geo_backup    = bool
+    log_retention_days     = number
+    log_daily_cap_gb       = number
+    monthly_budget_usd     = number
+    acr_sku                = string
+    resource_lock_enabled  = bool
+    front_door_premium     = bool
+    apps_internal          = bool
+    zone_redundant         = bool
+    web_min_replicas       = number
+    public_host            = string
+    quarantine_scan_cap_gb = number
   })
 }
 
 variable "tags" {
   description = "Tags on every resource: env, owner, cost-center, data-class."
   type        = map(string)
+}
+
+variable "images" {
+  description = "Container images by digest (repository@sha256:...), from PR 10's build. Empty until the first build is pushed: the apps and Front Door origin are created only once web and tor are set."
+  type = object({
+    web    = string
+    worker = string
+    tor    = string
+  })
+  default = { web = "", worker = "", tor = "" }
+
+  validation {
+    condition     = alltrue([for v in values(var.images) : v == "" || can(regex("@sha256:[0-9a-f]{64}$", v))])
+    error_message = "Images must be pinned by digest (…@sha256:<64 hex>)."
+  }
+}
+
+variable "secrets_ready" {
+  description = "Key Vault secret names whose values an operator has set. Each one is wired into the apps that use it, with a read grant on that secret alone. A secret is never referenced before it exists."
+  type        = set(string)
+  default     = []
+}
+
+variable "app_settings" {
+  description = "Plain (non-secret) settings for both apps, as configuration keys with __ separators."
+  type        = map(string)
+  default     = {}
+}
+
+variable "operator_account_ids" {
+  description = "PLACEHOLDER(operator-accounts): Freeside account IDs of operators (#80). Config only, never the database."
+  type        = list(string)
+  default     = []
 }

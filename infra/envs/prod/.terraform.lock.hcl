@@ -48,7 +48,7 @@ provider "registry.terraform.io/azure/modtm" {
 
 provider "registry.terraform.io/hashicorp/azurerm" {
   version     = "4.81.0"
-  constraints = ">= 4.0.0, ~> 4.12, >= 4.81.0, 4.81.0, < 5.0.0"
+  constraints = ">= 4.0.0, ~> 4.0, ~> 4.12, >= 4.60.0, >= 4.81.0, 4.81.0, < 5.0.0"
   hashes = [
     "h1:4BEgtU/crlkbMduT7tm8Sp3+C+1RBfrpUIlTBM/wtMc=",
     "h1:XhToZua4gtih1Kv8RdStcfND83G4Tmb6GZFT4jEUhDU=",

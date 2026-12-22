@@ -1,0 +1,97 @@
+# Runbook: first deploy to Azure
+
+Who: the operator. Everything here is outside the repository: accounts,
+secrets and anything that costs money. Claude sessions never do these steps
+(project instructions; ADR 0012). Do them in order. Each step names the issue
+that tracks it.
+
+## 1. GitHub settings (#41, #42)
+
+- Ruleset on `main`: require a pull request, require the checks `build-test`,
+  `regtest`, `repo-checks`, `analyze (csharp)`, `analyze (actions)`,
+  `dependency-review` and `terraform-static`, and block force pushes and deletion.
+- Security: Dependabot alerts and security updates, secret scanning with push
+  protection, private vulnerability reporting, and "require actions to be
+  pinned to a full-length commit SHA". Code scanning default setup stays off.
+
+## 2. Entra operator group
+
+Create a security group named `freeside-operators` and add yourself. Its
+object ID goes in the GitHub variable `OPERATOR_ENTRA_GROUP_ID` (step 4). It
+becomes the Postgres administrator.
+
+## 3. Azure bootstrap (#43)
+
+Follow [`infra/bootstrap/README.md`](../../infra/bootstrap/README.md): first
+apply on local state, migrate the state into the account it created, delete
+the local state file.
+
+## 4. GitHub variables, secrets and Environments (#43)
+
+From the bootstrap outputs, as `infra/bootstrap/README.md` step 4 lists:
+`AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` (secrets),
+`TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT`, `OPS_KEY_VAULT`, the six
+`AZURE_CLIENT_ID_<ENV>_<PLAN|APPLY>` variables, and `OPERATOR_ENTRA_GROUP_ID`.
+
+Create the Environments `dev`, `uat` and `prod`, each limited to `main`, with
+required reviewers (yourself) on `uat` and `prod`.
+
+## 5. Cloudflare (#44)
+
+As #39 describes: the account ID as a GitHub variable, then per environment a
+read token and a write token stored in the ops Key Vault as
+`cloudflare-api-token-<env>-read` and `-write`, then
+`terraform apply -var=ops_secrets_ready=true` in `infra/bootstrap`.
+
+## 6. First environment apply
+
+Merge any infra change, or re-run the Terraform workflow on `main`. dev
+applies first. uat and prod wait for your approval in the Actions tab. Read
+the "address -> action" summary before approving.
+
+After the first apply of uat and prod, approve Front Door's Private Link
+connection to the Container Apps environment (Azure creates it pending):
+
+```sh
+az network private-endpoint-connection list --id <container-apps-environment-id> --query "[?properties.privateLinkServiceConnectionState.status=='Pending'].id" -o tsv
+az network private-endpoint-connection approve --id <connection-id> --description "Freeside Front Door"
+```
+
+## 7. DNS (placeholder `front-door-dns`)
+
+At your DNS host, per environment, using the environment's Terraform outputs
+(`front_door_endpoint`, `custom_domain_txt`):
+
+| Record | Name | Value |
+|---|---|---|
+| TXT | `_dnsauth.<host>` | `custom_domain_txt` |
+| CNAME (ALIAS/ANAME at the apex) | `<host>` | `front_door_endpoint` |
+
+Hosts: `dev.freesidegames.com`, `uat.freesidegames.com`, `freesidegames.com`.
+Front Door issues and renews the certificates once the TXT record validates.
+
+## 8. App secret values
+
+The app Key Vault's firewall is closed. To set values:
+
+1. Set the GitHub variable `OPERATOR_IP_RANGES` to `["<your public IP>/32"]` and
+   re-run the environment's apply.
+2. Give yourself Key Vault Secrets Officer on the vault (Owner can grant it):
+   `az role assignment create --assignee <your object id> --role "Key Vault Secrets Officer" --scope <vault id>`.
+3. Set each value from your clipboard, never a file or chat:
+   `az keyvault secret set --vault-name <vault> --name <name> --value "$(pbpaste)"`.
+   Names are in `docs/plans/placeholders.md`: BTCPay (#45, following
+   `docs/runbooks/btcpay-start9-setup.md`), email (#17), R2 (#44).
+4. Add each name you set to `APP_SECRETS_READY_<ENV>` (a JSON list).
+5. Clear `OPERATOR_IP_RANGES`, remove your Secrets Officer role, and re-run the apply.
+
+## 9. Images (PR 10)
+
+The image build sets `APP_IMAGES_<ENV>`. Until then the environment has no
+apps and no Front Door origin.
+
+## 10. Operator account
+
+Sign in to the site with a passkey, copy your account ID from `/account`, and
+put it in the GitHub variable `OPERATOR_ACCOUNT_IDS` as a JSON list
+(placeholder `operator-accounts`, #80), and re-run the apply.

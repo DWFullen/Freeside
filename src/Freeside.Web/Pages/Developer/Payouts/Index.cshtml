@@ -1,0 +1,115 @@
+@page "/developer/payouts"
+@model Freeside.Web.Pages.Developer.Payouts.IndexModel
+@using Freeside.Infrastructure.Payouts.Signed
+@{
+    ViewData["Title"] = "Payouts";
+}
+@if (!Model.Configured)
+{
+  <h1>Payouts</h1>
+  <p data-testid="not-configured">Signed payouts aren't set up on this server yet.</p>
+  return;
+}
+@{
+    var chain = Model.Chain!;
+    var bound = chain.PubKey is not null;
+}
+<h1>Payouts</h1>
+<p>Buyers pay you directly. Your payout settings are signed by your own Nostr key, so nobody at Freeside can change where your money goes.</p>
+
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+@if (Model.Message is not null)
+{
+  <p role="status">@Model.Message</p>
+}
+@if (chain.Frozen)
+{
+  <p role="alert" data-testid="frozen">Your payout settings are locked for review, and your checkout is paused. Contact support.</p>
+}
+
+<h2>1. Your Nostr key</h2>
+@if (bound)
+{
+  <p data-testid="binding">Payouts are signed by <code>@chain.Nip05</code> (key <code>@chain.PubKey![..16]…</code>).</p>
+}
+@if (Model.Site is null)
+{
+  <p data-testid="no-site">Your account has no verified site, so a key can't be registered here. Contact support.</p>
+}
+else
+{
+  <p>Publish your public key at <code>https://@Model.Site/.well-known/nostr.json</code>, for example:</p>
+  <pre>{"names":{"@(Model.LocalPart ?? "_")":"&lt;your 64-character hex public key&gt;"}}</pre>
+  <p>On GitHub Pages, also add an empty <code>.nojekyll</code> file so <code>.well-known</code> is served.</p>
+  <form method="post" asp-page-handler="Key" data-nostr-key>
+    <label for="LocalPart">Name (before the @@)</label>
+    <input id="LocalPart" name="LocalPart" value="@Model.LocalPart" maxlength="64">
+    <label for="PubKey">Public key (npub or hex). Never enter your nsec.</label>
+    <input id="PubKey" name="PubKey" value="@Model.PubKey" maxlength="100" required>
+    <button type="button" data-nostr-getkey hidden>Fill from my Nostr extension</button>
+    <button type="submit">@(bound ? "Change key" : "Register key")</button>
+  </form>
+}
+
+@if (bound)
+{
+  <h2>2. Where you get paid</h2>
+  @if (chain.ActiveEventJson is null && chain.PendingEventJson is null)
+  {
+    <p data-testid="no-config">No payout settings yet. Your titles can't be bought until you sign some.</p>
+  }
+  else
+  {
+    <p data-testid="config-chain">@chain.Chain.Count signed version(s). @(chain.PendingEventJson is not null ? "A change is waiting out its delay." : "")</p>
+  }
+
+  <form method="post" asp-page-handler="Draft" data-nostr-salt>
+    <label for="OnchainKey">Your wallet's on-chain public key (xpub or descriptor). Required: it's your backup if any service fails.</label>
+    <textarea id="OnchainKey" name="OnchainKey" rows="3" cols="80" required>@Model.OnchainKey</textarea>
+    <label for="StrikeHandle">Strike handle (optional)</label>
+    <input id="StrikeHandle" name="StrikeHandle" value="@Model.StrikeHandle" maxlength="64">
+    <label for="LightningAddress">Lightning Address (optional; your provider must support LUD-21 verify)</label>
+    <input id="LightningAddress" name="LightningAddress" value="@Model.LightningAddress" maxlength="320">
+    <fieldset>
+      <legend>Lightning: try first</legend>
+      <label><input type="radio" name="StrikeFirst" value="true" checked="@Model.StrikeFirst"> Strike</label>
+      <label><input type="radio" name="StrikeFirst" value="false" checked="@(!Model.StrikeFirst)"> My Lightning Address</label>
+    </fieldset>
+    <input type="hidden" name="Salt" value="">
+    <button type="submit">Prepare to sign</button>
+  </form>
+
+  @if (Model.Draft is { } draft)
+  {
+    <h2>3. Sign</h2>
+    <dl data-testid="draft">
+      <dt>Version</dt><dd>@draft.Seq</dd>
+      <dt>Active from</dt><dd>@draft.NotBefore.ToString("u")</dd>
+      @foreach (var rail in draft.Rails)
+      {
+        <dt>@rail.Rail</dt><dd><code>@rail.Account</code></dd>
+      }
+      <dt>Lightning order</dt><dd>@(draft.LightningPriority.Count == 0 ? "none (Lightning checkout off)" : string.Join(" → ", draft.LightningPriority))</dd>
+      <dt>On-chain order</dt><dd>@string.Join(" → ", draft.OnChainPriority)</dd>
+      <dt>Payload hash</dt><dd><code>@draft.Sha256</code></dd>
+    </dl>
+    <p>Your signer will ask you to sign a kind @PayoutCommitment.Kind event carrying this hash. <a data-nostr-download download="freeside-payout-@(draft.Seq).json" href="#">Download the payload</a> and keep it: the watch tool checks your published commitments against it.</p>
+    <form method="post" asp-page-handler="Submit" data-nostr-sign data-unsigned="@draft.UnsignedEventJson">
+      <input type="hidden" name="PayloadJson" value="@draft.PayloadJson">
+      <label for="EventJson">Signed event (filled by your extension, or paste one from a NIP-46 signer or the CLI)</label>
+      <textarea id="EventJson" name="EventJson" rows="4" cols="80"></textarea>
+      <button type="button" data-nostr-signbutton hidden>Sign with my Nostr extension</button>
+      <button type="submit">Submit signed settings</button>
+      <p data-nostr-error role="alert" hidden></p>
+    </form>
+  }
+}
+
+<p><a href="/developer">Dashboard</a> · <a href="/developer/payouts/onchain">Check your wallet's addresses</a></p>
+
+@section Scripts {
+  <script src="/js/nostr-payouts.js"></script>
+}

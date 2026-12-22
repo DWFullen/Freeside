@@ -31,6 +31,7 @@ public enum ReviewKind
     Drift = 6,
     PlatformPayment = 7,
     TitleSample = 8,
+    TitleName = 9,
 }
 
 /// <summary>An operator's answer to an item. Which ones apply depends on the kind (<see cref="ReviewItem.Actions"/>).</summary>
@@ -179,6 +180,21 @@ public sealed partial class OperatorReviews(
             items.Add(new(ReviewKind.PayoutLock, row.SubjectId, $"Payout changes locked for {(Guid.TryParse(row.SubjectId, out var dev) ? Dev(dev) : row.SubjectId)}", row.Reason ?? "", row.OccurredAt, [ReviewAction.Unlock]));
         }
 
+        var curation = await OpenLedgerItemsAsync(Catalog.TitleCuration.SubjectType, Catalog.TitleCuration.Flagged, [Catalog.TitleCuration.Cleared, Catalog.TitleCuration.Rejected], cancellationToken).ConfigureAwait(false);
+        if (curation.Count > 0)
+        {
+            var ids = curation.Select(c => Guid.Parse(c.SubjectId)).ToList();
+            var titles = await db.Titles.AsNoTracking().Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, cancellationToken).ConfigureAwait(false);
+            foreach (var row in curation)
+            {
+                // Only while the title still has the name that was flagged.
+                if (titles.GetValueOrDefault(Guid.Parse(row.SubjectId)) is { } t && Catalog.TitleCuration.Normalize(t.Name) == row.NextState)
+                {
+                    items.Add(new(ReviewKind.TitleName, row.SubjectId, $"{t.Name} by {Dev(t.DeveloperId)}", row.Reason ?? "", row.OccurredAt, [ReviewAction.Approve, ReviewAction.Reject]));
+                }
+            }
+        }
+
         var answered = (await db.Set<ReviewAnswer>().AsNoTracking()
             .Where(r => r.Kind == ReviewKind.Drift || r.Kind == ReviewKind.TitleSample)
             .Select(r => new { r.Kind, r.Key })
@@ -247,6 +263,9 @@ public sealed partial class OperatorReviews(
                 var payouts = services.GetService<PayoutConfigs>() ?? throw new ReviewRefusedException("Signed payouts aren't configured here.");
                 await payouts.UnlockChangesAsync(Guid.Parse(key), operatorId, reason, cancellationToken).ConfigureAwait(false);
                 break;
+            case ReviewKind.TitleName:
+                await DecideNameAsync(Guid.Parse(key), action == ReviewAction.Approve, operatorId, reason, cancellationToken).ConfigureAwait(false);
+                break;
             case ReviewKind.Drift:
             case ReviewKind.TitleSample:
                 await RecordAsync(kind, key, action, operatorId, reason, cancellationToken).ConfigureAwait(false);
@@ -289,6 +308,16 @@ public sealed partial class OperatorReviews(
         return picked;
     }
 
+    private Task DecideNameAsync(Guid titleId, bool approve, string operatorId, string reason, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteAsync(
+            async ct =>
+            {
+                var title = await db.Titles.AsNoTracking().SingleAsync(t => t.Id == titleId, ct).ConfigureAwait(false);
+                var type = approve ? Catalog.TitleCuration.Cleared : Catalog.TitleCuration.Rejected;
+                await ledger.AppendAsync(Catalog.TitleCuration.Entry(title, type, Catalog.TitleCuration.Normalize(title.Name), operatorId, reason, $"review-{Guid.NewGuid():N}", time.GetUtcNow()), ct).ConfigureAwait(false);
+            },
+            cancellationToken);
+
     private async Task RecordAsync(ReviewKind kind, string key, ReviewAction action, string operatorId, string reason, CancellationToken cancellationToken)
     {
         try
@@ -322,11 +351,14 @@ public sealed partial class OperatorReviews(
         IdempotencyKey = $"{type}:{subject}",
     };
 
-    private async Task<List<OpenRow>> OpenLedgerItemsAsync(string subjectType, string opened, string closed, bool byState, CancellationToken cancellationToken)
+    private Task<List<OpenRow>> OpenLedgerItemsAsync(string subjectType, string opened, string closed, bool byState, CancellationToken cancellationToken) =>
+        OpenLedgerItemsAsync(subjectType, opened, [closed], cancellationToken, byState);
+
+    private async Task<List<OpenRow>> OpenLedgerItemsAsync(string subjectType, string opened, string[] closed, CancellationToken cancellationToken, bool byState = false)
     {
         // The latest open/close row per subject (and per reason, for pauses) decides; open ones are listed.
         var rows = await db.LedgerEntries.AsNoTracking()
-            .Where(e => e.SubjectType == subjectType && (e.EntryType == opened || e.EntryType == closed))
+            .Where(e => e.SubjectType == subjectType && (e.EntryType == opened || closed.Contains(e.EntryType)))
             .OrderBy(e => e.Id)
             .Select(e => new OpenRow(e.SubjectId, e.EntryType, e.NextState, e.Reason, e.OccurredAt))
             .ToListAsync(cancellationToken).ConfigureAwait(false);

@@ -95,7 +95,7 @@ else
             }
             else if (title.Status is TitleStatus.Draft or TitleStatus.Delisted)
             {
-              <form method="post" asp-page-handler="List" asp-route-title="@title.Id"><button type="submit">List for sale</button></form>
+              <form method="post" asp-page-handler="List" asp-route-title="@title.Id"><label><input type="checkbox" name="OwnershipAttested" value="true" required> I own this title or have the rights to sell it, as the developer agreement requires.</label> <button type="submit">List for sale</button></form>
             }
           </td>
         </tr>

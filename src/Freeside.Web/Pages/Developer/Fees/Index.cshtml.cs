@@ -102,7 +102,7 @@ public sealed class IndexModel(UserManager<FreesideUser> users, FreesideDbContex
         }
     }
 
-    public async Task<IActionResult> OnPostListAsync(Guid title)
+    public async Task<IActionResult> OnPostListAsync(Guid title, bool ownershipAttested)
     {
         if (await DeveloperIdAsync() is not { } developerId)
         {
@@ -111,7 +111,8 @@ public sealed class IndexModel(UserManager<FreesideUser> users, FreesideDbContex
 
         try
         {
-            await listing.ListAsync(developerId, title, User.Identity?.Name ?? "developer", HttpContext.TraceIdentifier, HttpContext.RequestAborted);
+            // The account ID, never the user name: user names are email addresses, and the ledger keeps no PII (invariant 10).
+            await listing.ListAsync(developerId, title, "account:" + users.GetUserId(User), HttpContext.TraceIdentifier, ownershipAttested, HttpContext.RequestAborted);
             return RedirectToPage();
         }
         catch (ListingRefusedException ex)

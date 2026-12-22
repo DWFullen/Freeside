@@ -34,7 +34,7 @@ public sealed class ListingFeeRegtestTests(RegtestStoreFixture stack) : IClassFi
         using (var scope = host.Services.CreateScope())
         {
             await Assert.ThrowsAsync<ListingRefusedException>(() =>
-                scope.ServiceProvider.GetRequiredService<TitleListing>().ListAsync(developer, title, "dev", "corr", Ct));
+                scope.ServiceProvider.GetRequiredService<TitleListing>().ListAsync(developer, title, "dev", "corr", ownershipAttested: true, Ct));
         }
 
         PlatformPaymentView view;
@@ -70,7 +70,7 @@ public sealed class ListingFeeRegtestTests(RegtestStoreFixture stack) : IClassFi
         {
             var account = await scope.ServiceProvider.GetRequiredService<FeeAccounts>().GetAsync(developer, Ct);
             Assert.Equal(10_000, account.PrepaidMinor);
-            Assert.Equal(TitleStatus.Listed, await scope.ServiceProvider.GetRequiredService<TitleListing>().ListAsync(developer, title, "dev", "corr", Ct));
+            Assert.Equal(TitleStatus.Listed, await scope.ServiceProvider.GetRequiredService<TitleListing>().ListAsync(developer, title, "dev", "corr", ownershipAttested: true, Ct));
         }
 
         await host.StopAsync(Ct);
@@ -94,11 +94,13 @@ public sealed class ListingFeeRegtestTests(RegtestStoreFixture stack) : IClassFi
         await using var db = new Infrastructure.FreesideDbContext(options.Options);
         var user = new FreesideUser { Id = Guid.NewGuid(), UserName = Guid.NewGuid().ToString("N"), CreatedAt = now };
         var developer = new Developer(Guid.NewGuid(), user.Id, "dev-" + suffix, "Regtest Studio", now);
-        var title = new Title(Guid.NewGuid(), developer.Id, "game-" + suffix, "Regtest Game", now);
+        var title = new Title(Guid.NewGuid(), developer.Id, "game-" + suffix, "Regtest Game " + suffix, now);
         title.SetPrice(TitlePrice.Fixed(PriceAmount.Usd(1_500)), now);
+        title.UpdateStorePage(title.Name, "A game.", "About the game.", "Any 64-bit CPU", [], now);
         db.Users.Add(user);
         db.Developers.Add(developer);
         db.Titles.Add(title);
+        db.Builds.Add(new Build(Guid.NewGuid(), title.Id, BuildOs.Linux, "1.0", Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)), 10, "game.zip", now));
         await db.SaveChangesAsync(Ct);
         return (developer.Id, title.Id);
     }

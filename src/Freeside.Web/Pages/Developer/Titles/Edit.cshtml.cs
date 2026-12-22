@@ -26,6 +26,10 @@ public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement t
     [BindProperty]
     public StorePageForm Store { get; set; } = new();
 
+    /// <summary>The developer's ownership attestation for listing (#78).</summary>
+    [BindProperty]
+    public bool OwnershipAttested { get; set; }
+
     [BindProperty]
     public PriceForm PriceInput { get; set; } = new();
 
@@ -69,7 +73,7 @@ public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement t
         ActAsync("Classification saved.", () => titles.ClassifyAsync(Account(), Id, Classification, HttpContext.RequestAborted));
 
     public Task<IActionResult> OnPostListAsync() =>
-        ActAsync("Listing updated.", () => titles.ListAsync(Account(), Id, HttpContext.TraceIdentifier, HttpContext.RequestAborted));
+        ActAsync("Listing updated.", () => titles.ListAsync(Account(), Id, HttpContext.TraceIdentifier, OwnershipAttested, HttpContext.RequestAborted));
 
     public Task<IActionResult> OnPostDelistAsync() =>
         ActAsync("Delisted. Owners keep their copies.", () => titles.DelistAsync(Account(), Id, HttpContext.RequestAborted));

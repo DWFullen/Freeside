@@ -1,6 +1,7 @@
 using Freeside.Core.Catalog;
 using Freeside.Core.Ledger;
 using Freeside.Core.Persistence;
+using Freeside.Infrastructure.Catalog;
 using Microsoft.EntityFrameworkCore;
 
 namespace Freeside.Infrastructure.Fees;
@@ -33,11 +34,46 @@ public sealed class TitleListing(FreesideDbContext db, IUnitOfWork unitOfWork, I
     /// <summary>D5: no adult titles at launch. Opening them is its own decision (§0.4).</summary>
     public const bool AdultTitlesOpen = false;
 
-    public async Task<TitleStatus> ListAsync(Guid developerId, Guid titleId, string actor, string correlationId, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Lists the title once its fee is paid, its store page passes curation (#78) and the developer
+    /// attests they own it or have the rights to sell it. A name too close to another developer's
+    /// title waits for an operator instead.
+    /// </summary>
+    public async Task<TitleStatus> ListAsync(Guid developerId, Guid titleId, string actor, string correlationId, bool ownershipAttested, CancellationToken cancellationToken = default)
     {
         if (!await payments.ListingFeePaidAsync(titleId, cancellationToken).ConfigureAwait(false))
         {
             throw new ListingRefusedException("Pay this title's $100 listing fee first. It's credited to your fee account.");
+        }
+
+        var draft = await db.Titles.AsNoTracking().SingleOrDefaultAsync(t => t.Id == titleId && t.DeveloperId == developerId, cancellationToken).ConfigureAwait(false)
+            ?? throw new ListingRefusedException("That title isn't yours.");
+        var curation = await TitleCuration.CheckAsync(db, draft, cancellationToken).ConfigureAwait(false);
+        if (!curation.Complete)
+        {
+            throw new ListingRefusedException("Add " + string.Join(", ", curation.Missing) + " before listing.");
+        }
+
+        if (!ownershipAttested)
+        {
+            throw new ListingRefusedException("Confirm that you own this title or have the rights to sell it.");
+        }
+
+        if (curation.CollidesWith is { } other && curation.Review != TitleCuration.Cleared)
+        {
+            if (curation.Review == TitleCuration.Rejected)
+            {
+                throw new ListingRefusedException($"Freeside reviewed this name and can't list it as it is: {curation.ReviewReason} Rename the title to try again.");
+            }
+
+            if (curation.Review is null)
+            {
+                await unitOfWork.ExecuteAsync(
+                    ct => ledger.AppendAsync(TitleCuration.Entry(draft, TitleCuration.Flagged, TitleCuration.Normalize(draft.Name), "system", $"name close to \"{other}\"", correlationId, time.GetUtcNow()), ct),
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            throw new ListingRefusedException($"This title's name is close to \"{other}\" by another developer, so Freeside checks it by hand first, usually within two working days. Try listing again after that.");
         }
 
         TitleStatus status = default;
@@ -53,6 +89,7 @@ public sealed class TitleListing(FreesideDbContext db, IUnitOfWork unitOfWork, I
 
                 var before = title.Status;
                 var now = time.GetUtcNow();
+                await ledger.AppendAsync(TitleCuration.Entry(title, TitleCuration.Attested, Onboarding.DeveloperAgreement.CurrentVersion, actor, "owns the title or has the rights to sell it", correlationId, now), ct).ConfigureAwait(false);
                 title.List(AdultTitlesOpen, now);
                 status = title.Status;
                 if (status != before)

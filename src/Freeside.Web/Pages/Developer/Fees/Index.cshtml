@@ -61,6 +61,16 @@
   </section>
 }
 
+<h2 id="top-up">Top up your prepaid credit</h2>
+<p>
+  Optional when you've linked a bank account for fee debits; required without one. Prepaid credit is spent only on
+  Freeside's fees. It can't be transferred or used for refunds, and whatever is unused is paid back if you close your account.
+</p>
+<form method="post" asp-page-handler="TopUp">
+  <label>Amount in US dollars <input type="number" name="TopUpDollars" min="1" max="10000" step="1" value="@Model.TopUpDollars" required></label>
+  <button type="submit">Top up with bitcoin</button>
+</form>
+
 <h2>Titles</h2>
 @if (Model.Titles.Count == 0)
 {

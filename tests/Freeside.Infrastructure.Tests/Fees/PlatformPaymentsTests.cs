@@ -204,6 +204,75 @@ public sealed class PlatformPaymentsTests(PostgresFixture postgres) : IAsyncLife
         Assert.Equal(TitleStatus.Held, await With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "dev", "corr", Ct)));
     }
 
+    [Fact]
+    public async Task A_top_up_credits_the_pool_at_its_locked_usd_amount()
+    {
+        var (developer, _) = await SeedAsync();
+        var payment = await With<PlatformPayments, PlatformPayment>(p => p.StartTopUpAsync(developer, new Money(2_500, Currency.Usd), "corr-top-up", Ct));
+        var lightning = await InvoiceAsync(payment, RailId.Strike);
+
+        // The price moves after the request is made: the credit is still the locked $25.
+        _rate.Rate = "50000";
+        _strike.Settle(lightning);
+        await RefreshAsync(lightning);
+
+        Assert.Equal(PlatformPaymentPurpose.PoolTopUp, payment.Purpose);
+        Assert.Equal(25_000_000, payment.AmountMsat);
+        Assert.Equal(2_500, (await With<FeeAccounts, FeeAccount>(a => a.GetAsync(developer, Ct))).PrepaidMinor);
+    }
+
+    [Theory]
+    [InlineData(99)]
+    [InlineData(1_000_001)]
+    public async Task A_top_up_outside_1_to_10000_dollars_is_refused(long cents)
+    {
+        var (developer, _) = await SeedAsync();
+
+        await Assert.ThrowsAsync<PlatformPaymentRefusedException>(() => With<PlatformPayments, PlatformPayment>(p => p.StartTopUpAsync(developer, new Money(cents, Currency.Usd), "c", Ct)));
+    }
+
+    [Fact]
+    public async Task Prepaid_credit_is_paid_back_only_once_after_the_account_closes()
+    {
+        var (developer, _) = await SeedAsync();
+        await With<FeeAccounts, bool>(a => a.CreditTopUpAsync(developer, Guid.NewGuid(), new Money(4_000, Currency.Usd), "test", null, "c", Ct));
+        await AppendFeeAsync(developer, FeeEntries.Accrued, 1_500, FeeEntries.OrderKey(Guid.NewGuid(), "accrued"));
+
+        await Assert.ThrowsAsync<PoolSpendRefusedException>(() => With<FeeAccounts, Money>(a => a.RecordClosureRefundAsync(developer, "ops@freeside", "txid-1", "c", Ct)));
+        await PostgresFixture.ExecuteAsync(postgres.SuperuserConnectionString, $"UPDATE developers SET status = 'Closed' WHERE id = '{developer}'");
+
+        Assert.Equal(new Money(2_500, Currency.Usd), await With<FeeAccounts, Money>(a => a.RecordClosureRefundAsync(developer, "ops@freeside", "txid-1", "c", Ct)));
+        await Assert.ThrowsAsync<PoolSpendRefusedException>(() => With<FeeAccounts, Money>(a => a.RecordClosureRefundAsync(developer, "ops@freeside", "txid-2", "c", Ct)));
+        Assert.Equal(0, (await With<FeeAccounts, FeeAccount>(a => a.GetAsync(developer, Ct))).BalanceMinor);
+    }
+
+    [Theory]
+    [InlineData("fee.transferred", "USD")]
+    [InlineData("fee.buyer-refund", "USD")]
+    [InlineData(FeeEntries.PoolToppedUp, "EUR")]
+    public async Task The_ledger_refuses_any_other_way_to_move_a_fee_account(string entryType, string currency)
+    {
+        await using var db = PostgresFixture.CreateContext(postgres.AppConnectionString);
+
+        var ex = await Assert.ThrowsAsync<Microsoft.EntityFrameworkCore.DbUpdateException>(() => new EfLedgerWriter(db).AppendAsync(new LedgerEntry
+        {
+            OccurredAt = DateTimeOffset.UtcNow, EntryType = entryType, SubjectType = FeeEntries.Subject, SubjectId = Guid.NewGuid().ToString("D"),
+            FiatAmount = new Money(100, Currency.FromCode(currency)), Source = "test", Actor = "system", CorrelationId = "c", IdempotencyKey = "fee:x:" + Guid.NewGuid() + ":y",
+        }, Ct));
+
+        Assert.Equal(Npgsql.PostgresErrorCodes.CheckViolation, ((Npgsql.PostgresException)ex.InnerException!).SqlState);
+    }
+
+    private async Task AppendFeeAsync(Guid developer, string type, long usd, string key)
+    {
+        await using var db = PostgresFixture.CreateContext(postgres.AppConnectionString);
+        await new EfLedgerWriter(db).AppendAsync(new LedgerEntry
+        {
+            OccurredAt = DateTimeOffset.UtcNow, EntryType = type, SubjectType = FeeEntries.Subject, SubjectId = developer.ToString("D"),
+            FiatAmount = new Money(usd, Currency.Usd), Source = "test", Actor = "system", CorrelationId = "c", IdempotencyKey = key,
+        }, Ct);
+    }
+
     private async Task<TResult> With<TService, TResult>(Func<TService, Task<TResult>> action)
         where TService : notnull
     {

@@ -44,6 +44,14 @@ public static class FeeEntries
     public const string PoolRefunded = "fee.pool-refunded";
 
     public static string OrderKey(Guid orderId, string what) => $"fee:order:{orderId}:{what}";
+
+    /// <summary>Every fee-account row type. Nothing else can touch a fee account (P2).</summary>
+    public static readonly IReadOnlyList<string> All =
+        [Accrued, Reserved, ReservationReleased, CreditedBack, ListingCredited, PoolToppedUp, DebitInitiated, DebitSettled, DebitReturned, PoolRefunded];
+
+    /// <summary>The ledger's check: fee-account rows have a known type, a USD amount and an idempotency key.</summary>
+    public static string CheckConstraintSql =>
+        $"subject_type <> '{Subject}' OR (entry_type IN ({string.Join(", ", All.Select(t => $"'{t}'"))}) AND fiat_currency = 'USD' AND idempotency_key IS NOT NULL)";
 }
 
 /// <summary>

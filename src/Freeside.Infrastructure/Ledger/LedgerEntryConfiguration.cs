@@ -19,6 +19,10 @@ internal sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<Ledger
             table.HasCheckConstraint("ck_ledger_entries_fiat_amount_minor", "fiat_amount_minor >= 0");
             table.HasCheckConstraint("ck_ledger_entries_fiat_pair", "(fiat_amount_minor IS NULL) = (fiat_currency IS NULL)");
             table.HasCheckConstraint("ck_ledger_entries_fiat_currency", "fiat_currency ~ '^[A-Z]{3}$'");
+
+            // project.md P2: a fee account moves only through these, so prepaid credit can't be
+            // spent on refunds, buyers or transfers even by a direct writer. All in USD.
+            table.HasCheckConstraint("ck_ledger_entries_fee_account", Core.Fees.FeeEntries.CheckConstraintSql);
         });
 
         entry.HasKey(e => e.Id);

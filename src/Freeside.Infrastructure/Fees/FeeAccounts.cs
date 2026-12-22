@@ -46,6 +46,46 @@ public sealed class FeeAccounts(FreesideDbContext db, ILedgerWriter ledger, Time
         return TryAppendAsync(Entry(developerId, FeeEntries.CreditedBack, fee, FeeEntries.OrderKey(orderId, "credited-back"), "refund", null, reason, correlationId, actor), cancellationToken);
     }
 
+    /// <summary>
+    /// Records paying back unused prepaid credit when a developer's account has closed (project.md
+    /// §4.4; counsel to review, §6). This is the only way prepaid credit leaves the account other
+    /// than fees (P2): it can't pay refunds, buyers or anyone else, and it can't move to another
+    /// developer. An operator sends the money from the platform treasury to an address the
+    /// developer supplies (AGENTS.md invariant 11), then records it here with its reference.
+    /// </summary>
+    /// <returns>The amount recorded.</returns>
+    public async Task<Money> RecordClosureRefundAsync(Guid developerId, string operatorId, string paymentReference, string correlationId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(operatorId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(paymentReference);
+        var status = await db.Developers.AsNoTracking().Where(d => d.Id == developerId).Select(d => (Core.Catalog.DeveloperStatus?)d.Status)
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (status != Core.Catalog.DeveloperStatus.Closed)
+        {
+            throw new PoolSpendRefusedException("Prepaid credit is paid back only after the developer's account has closed (P2).");
+        }
+
+        var account = await GetAsync(developerId, cancellationToken).ConfigureAwait(false);
+        if (account.HeldMinor > 0 || account.InFlightMinor > 0)
+        {
+            throw new PoolSpendRefusedException("Wait until open checkouts and debits have finished.");
+        }
+
+        if (account.PrepaidMinor <= 0)
+        {
+            throw new PoolSpendRefusedException("There is no unused prepaid credit to pay back.");
+        }
+
+        var amount = new Money(account.PrepaidMinor, Currency.Usd);
+        if (!await TryAppendAsync(Entry(developerId, FeeEntries.PoolRefunded, amount, $"fee:closure:{developerId}:refunded", "operator", paymentReference,
+            "unused prepaid credit paid back at account closure", correlationId, operatorId), cancellationToken).ConfigureAwait(false))
+        {
+            throw new PoolSpendRefusedException("This account's closure refund is already recorded.");
+        }
+
+        return amount;
+    }
+
     internal static void RequirePositiveUsd(Money usd)
     {
         ArgumentNullException.ThrowIfNull(usd);
@@ -81,5 +121,23 @@ public sealed class FeeAccounts(FreesideDbContext db, ILedgerWriter ledger, Time
         {
             return false;
         }
+    }
+}
+
+/// <summary>An attempt to spend prepaid credit on something other than fees (project.md P2).</summary>
+public sealed class PoolSpendRefusedException : Exception
+{
+    public PoolSpendRefusedException()
+    {
+    }
+
+    public PoolSpendRefusedException(string message)
+        : base(message)
+    {
+    }
+
+    public PoolSpendRefusedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
     }
 }

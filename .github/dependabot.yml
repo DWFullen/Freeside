@@ -1,8 +1,6 @@
 # Dependabot version updates (AGENTS.md §7.4).
 # - New releases wait 7 days (cooldown) before Dependabot proposes them: most
 #   compromised releases are pulled within days. Security updates skip the wait.
-# - Terraform (/infra) is added by the PR that creates that directory (Phase 0
-#   PR 8a).
 # - NuGet PRs may need their lock files refreshed; see README, "Dependabot PRs".
 version: 2
 updates:
@@ -60,3 +58,17 @@ updates:
       - dependency-name: "nicolasdorier/nbxplorer"
       - dependency-name: "postgres"
         update-types: [version-update:semver-major]
+
+  # Terraform roots (ADR 0012). AVM modules are 0.x and treated as unstable, so
+  # every bump is its own PR (no groups) and nothing auto-merges. Dependabot
+  # writes linux_amd64 lock hashes only; tools/ci/tf-lock-check.sh fails the PR
+  # until the other two platforms are added (see infra/README.md).
+  - package-ecosystem: terraform
+    directories:
+      - "/infra/bootstrap"
+      - "/infra/envs/*"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7

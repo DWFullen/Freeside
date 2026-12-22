@@ -1,0 +1,11 @@
+# Checkov settings for infra/ (ADR 0012). Each skip says why.
+framework:
+  - terraform
+download-external-modules: true
+skip-download: true
+compact: true
+quiet: true
+skip-check:
+  # Module sources are registry modules with exact version pins and lock-file
+  # provider hashes (ADR 0012). The registry has no commit-hash form.
+  - CKV_TF_1

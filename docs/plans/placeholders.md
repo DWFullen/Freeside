@@ -23,7 +23,7 @@ Rules (`docs/plans/phase-0.md`, ADR 0012, ADR 0013):
 
 | id | What you provide | Where it plugs in | Stand-in until then | Blocks | PR | In code |
 |---|---|---|---|---|---|---|
-| `azure-tenant-subscriptions` | Entra tenant ID; a subscription ID per environment (may be the same one, see Q8) | `TF_VAR_*` when running `infra/bootstrap`; GitHub variables for CI | None. Terraform CI runs `init -backend=false` and `validate` only | Bootstrap, every plan and apply | 8a | no |
+| `azure-tenant-subscriptions` | Entra tenant ID; the one subscription that holds every environment (decision on #12) | `TF_VAR_*` when running `infra/bootstrap`; GitHub secrets `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` for CI (secrets only so logs mask them) | None. Terraform CI runs `init -backend=false` and `validate` only | Bootstrap, every plan and apply | 8a | yes |
 | `tfstate-backend` | State storage account and resource group names (bootstrap outputs) | GitHub variables → `terraform init -backend-config=…` | `init -backend=false` | Plan, apply | 8a | no |
 | `gh-oidc-variables` | Client IDs of the `plan` and `apply` identities per environment (bootstrap outputs) | GitHub repository and environment variables `AZURE_*` | Plan and apply jobs are skipped | Plan, apply | 8a | no |
 | `operator-entra-group` | Object ID of the Entra group for operators (Postgres Entra admin, Key Vault administrators) | Terraform `locals` in `infra/envs/<env>` (not secret) | None | 8b apply | 8b | no |

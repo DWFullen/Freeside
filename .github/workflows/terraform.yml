@@ -1,0 +1,187 @@
+name: Terraform
+
+# ADR 0012. Static checks on every pull request that touches infra/. A dev plan
+# on pull requests from this repository once the Azure variables exist. On
+# main: plan, then apply through the GitHub Environments dev -> uat -> prod.
+#
+# infra/bootstrap is never planned or applied here: the operator runs it
+# locally (infra/bootstrap/README.md).
+#
+# Public logs show only "address -> action". Plan files never leave the job
+# that made them. Tenant and subscription IDs come from secrets so they are
+# masked, and nothing echoes them.
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - "tools/ci/tf-*"
+      - ".github/workflows/terraform.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  TERRAFORM_VERSION: "1.16.4"
+  TFLINT_VERSION: "v0.66.0"
+  # bridgecrew/checkov 3.4.15. trivy-action is not used (ADR 0012).
+  CHECKOV_IMAGE: "bridgecrew/checkov@sha256:acd111fb24e3d81856817aa2fbd113f39f0d40fcc895fb7670e5421731a053bc"
+
+jobs:
+  static:
+    name: terraform-static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Set up TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: Guard
+        run: tools/ci/tf-guard.sh infra
+
+      - name: Lock hashes
+        run: tools/ci/tf-lock-check.sh
+
+      - name: Format
+        run: terraform fmt -check -recursive -diff infra
+
+      - name: Validate and lint each root
+        env:
+          # TFLint downloads its azurerm ruleset from GitHub releases.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          config="$GITHUB_WORKSPACE/infra/.tflint.hcl"
+          tflint --init --config "$config"
+          for root in $(find infra -name versions.tf -not -path '*/.terraform/*' -not -path 'infra/modules/*' -exec dirname {} \; | sort); do
+            echo "::group::$root"
+            terraform -chdir="$root" init -backend=false -lockfile=readonly
+            terraform -chdir="$root" validate
+            (cd "$root" && tflint --config "$config" --call-module-type=local)
+            echo "::endgroup::"
+          done
+
+      - name: Checkov
+        run: |
+          docker run --rm --network host \
+            -v "$GITHUB_WORKSPACE/infra:/src" -w /src \
+            "$CHECKOV_IMAGE" -d /src --config-file /src/.checkov.yaml
+
+  # Environment roots that exist. Bootstrap is excluded on purpose.
+  roots:
+    name: terraform-roots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      dev: ${{ steps.find.outputs.dev }}
+      uat: ${{ steps.find.outputs.uat }}
+      prod: ${{ steps.find.outputs.prod }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: find
+        run: |
+          for env in dev uat prod; do
+            if [ -f "infra/envs/$env/versions.tf" ]; then echo "$env=true"; else echo "$env=false"; fi >> "$GITHUB_OUTPUT"
+          done
+
+  # Dev plan on pull requests: never from forks, and only once the operator
+  # has set the variables from infra/bootstrap's outputs. No apply.
+  pr-dev:
+    name: dev
+    needs: [static, roots]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.roots.outputs.dev == 'true' &&
+      vars.AZURE_CLIENT_ID_DEV_PLAN != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/terraform-env.yml
+    with:
+      environment: dev
+      apply: false
+      plan-client-id: ${{ vars.AZURE_CLIENT_ID_DEV_PLAN }}
+    secrets:
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+  # On main: dev, then uat, then prod. uat and prod have required reviewers on
+  # their GitHub Environments.
+  main-dev:
+    name: dev
+    needs: [static, roots]
+    if: github.event_name == 'push' && needs.roots.outputs.dev == 'true' && vars.AZURE_CLIENT_ID_DEV_PLAN != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/terraform-env.yml
+    with:
+      environment: dev
+      apply: true
+      plan-client-id: ${{ vars.AZURE_CLIENT_ID_DEV_PLAN }}
+      apply-client-id: ${{ vars.AZURE_CLIENT_ID_DEV_APPLY }}
+    secrets:
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+  main-uat:
+    name: uat
+    needs: [roots, main-dev]
+    if: github.event_name == 'push' && needs.roots.outputs.uat == 'true' && vars.AZURE_CLIENT_ID_UAT_PLAN != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/terraform-env.yml
+    with:
+      environment: uat
+      apply: true
+      plan-client-id: ${{ vars.AZURE_CLIENT_ID_UAT_PLAN }}
+      apply-client-id: ${{ vars.AZURE_CLIENT_ID_UAT_APPLY }}
+    secrets:
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+  main-prod:
+    name: prod
+    needs: [roots, main-uat]
+    if: github.event_name == 'push' && needs.roots.outputs.prod == 'true' && vars.AZURE_CLIENT_ID_PROD_PLAN != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/terraform-env.yml
+    with:
+      environment: prod
+      apply: true
+      plan-client-id: ${{ vars.AZURE_CLIENT_ID_PROD_PLAN }}
+      apply-client-id: ${{ vars.AZURE_CLIENT_ID_PROD_APPLY }}
+    secrets:
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

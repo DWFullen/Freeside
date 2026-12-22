@@ -1,0 +1,139 @@
+name: Terraform environment
+
+# Called by terraform.yml for one environment (ADR 0012).
+# - plan: the read-only identity (id-freeside-<env>-plan) plans with
+#   -lock=false and publishes "address -> action" plus the SHA-256 of the plan.
+# - apply: the write identity (id-freeside-<env>-apply), behind the GitHub
+#   Environment, plans again, stops if the hash differs, then applies that
+#   plan file in the same job. Plan files are never uploaded.
+#
+# Variables, set by the operator from infra/bootstrap's outputs:
+#   AZURE_CLIENT_ID_<ENV>_PLAN, AZURE_CLIENT_ID_<ENV>_APPLY,
+#   TFSTATE_STORAGE_ACCOUNT, TFSTATE_RESOURCE_GROUP, OPS_KEY_VAULT
+# Secrets (masked in logs): AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      apply:
+        type: boolean
+        required: true
+      plan-client-id:
+        type: string
+        required: true
+      apply-client-id:
+        type: string
+        required: false
+        default: ""
+    secrets:
+      AZURE_TENANT_ID:
+        required: true
+      AZURE_SUBSCRIPTION_ID:
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  TERRAFORM_VERSION: "1.16.4"
+  ROOT: infra/envs/${{ inputs.environment }}
+  ENVIRONMENT: ${{ inputs.environment }}
+  ARM_USE_OIDC: "true"
+  ARM_USE_AZUREAD: "true"
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_tenant_id: ${{ secrets.AZURE_TENANT_ID }}
+  TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+  TFSTATE_RESOURCE_GROUP: ${{ vars.TFSTATE_RESOURCE_GROUP }}
+  OPS_KEY_VAULT: ${{ vars.OPS_KEY_VAULT }}
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ inputs.plan-client-id }}
+      CLOUDFLARE_TOKEN_KIND: read
+    outputs:
+      hash: ${{ steps.plan.outputs.hash }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Sign in to Azure
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ env.ARM_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          # Only for reading the ops Key Vault. The identities hold roles on
+          # resource groups, not the subscription.
+          allow-no-subscriptions: true
+
+      - name: Cloudflare token
+        run: tools/ci/tf-cloudflare-token.sh
+
+      - name: Plan
+        id: plan
+        run: tools/ci/tf-plan.sh plan
+
+  apply:
+    name: apply
+    needs: plan
+    if: inputs.apply
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: terraform-apply-${{ inputs.environment }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ inputs.apply-client-id }}
+      CLOUDFLARE_TOKEN_KIND: write
+      EXPECTED_HASH: ${{ needs.plan.outputs.hash }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Sign in to Azure
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ env.ARM_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          # Only for reading the ops Key Vault. The identities hold roles on
+          # resource groups, not the subscription.
+          allow-no-subscriptions: true
+
+      - name: Cloudflare token
+        run: tools/ci/tf-cloudflare-token.sh
+
+      - name: Plan, check and apply
+        run: tools/ci/tf-plan.sh apply

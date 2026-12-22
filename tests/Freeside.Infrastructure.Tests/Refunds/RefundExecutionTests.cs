@@ -45,9 +45,12 @@ public sealed class RefundExecutionTests(PostgresFixture postgres)
         Assert.Equal(EntitlementStatus.Frozen, await EntitlementStatusAsync(purchase.EntitlementId));
 
         clock.Advance(RefundRequest.ConfirmationWindow - TimeSpan.FromMinutes(1));
-        Assert.Equal(0, await Run(clock, e => e.ConfirmDueAsync(Ct)));
+        await Run(clock, e => e.ConfirmDueAsync(Ct));
+        Assert.Equal(RefundStatus.Sent, (await RowAsync(request.Id)).Status);
         clock.Advance(TimeSpan.FromMinutes(2));
-        Assert.Equal(1, await Run(clock, e => e.ConfirmDueAsync(Ct)));
+
+        // Other tests share the database, so count this refund among whatever else is due.
+        Assert.True(await Run(clock, e => e.ConfirmDueAsync(Ct)) >= 1);
 
         Assert.Equal(RefundStatus.Completed, (await RowAsync(request.Id)).Status);
         Assert.Equal(EntitlementStatus.Revoked, await EntitlementStatusAsync(purchase.EntitlementId));

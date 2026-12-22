@@ -9,6 +9,8 @@
 <h1>Refund requests</h1>
 <p>Buyers can ask within 30 days of purchase, or your longer window. Send the refund from your own wallet to the buyer's destination within 7 days. Leaving an owed refund past 7 days counts as a strike; three strikes pause sales.</p>
 
+<p data-testid="strikes">Strikes in the last year: <strong>@Model.Strikes</strong> of @Freeside.Infrastructure.Refunds.RefundSla.StrikesToPause.</p>
+
 @if (Model.Error is not null)
 {
   <p role="alert">@Model.Error</p>

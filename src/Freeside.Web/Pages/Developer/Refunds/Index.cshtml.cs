@@ -15,7 +15,7 @@ namespace Freeside.Web.Pages.Developer.Refunds;
 [Authorize]
 [EnableRateLimiting(AuthenticationSetup.RateLimitPolicy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class IndexModel(UserManager<FreesideUser> users, TitleManagement titles, RefundRequests refunds, RefundExecution execution, TimeProvider time) : PageModel
+public sealed class IndexModel(UserManager<FreesideUser> users, TitleManagement titles, RefundRequests refunds, RefundExecution execution, RefundSla sla, TimeProvider time) : PageModel
 {
     [BindProperty]
     public string? Reason { get; set; }
@@ -65,16 +65,19 @@ public sealed class IndexModel(UserManager<FreesideUser> users, TitleManagement 
 
     public DateTimeOffset Now { get; private set; }
 
+    public int Strikes { get; private set; }
+
     public async Task<IActionResult> OnGetAsync()
     {
         var account = Account();
-        if (await titles.DeveloperAsync(account, HttpContext.RequestAborted) is null)
+        if (await titles.DeveloperAsync(account, HttpContext.RequestAborted) is not { } developer)
         {
             return NotFound();
         }
 
         Now = time.GetUtcNow();
         Queue = await refunds.QueueAsync(account, HttpContext.RequestAborted);
+        Strikes = await sla.StrikesAsync(developer.Id, HttpContext.RequestAborted);
         return Page();
     }
 

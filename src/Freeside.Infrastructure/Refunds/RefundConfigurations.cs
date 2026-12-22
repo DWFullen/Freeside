@@ -35,6 +35,9 @@ internal sealed class RefundRequestConfiguration : IEntityTypeConfiguration<Refu
         entity.Property(r => r.PaidInvoice).HasMaxLength(RefundRequest.MaxDestinationLength);
         entity.Ignore(r => r.IsOwed);
         entity.Ignore(r => r.IsOpen);
+        entity.Ignore(r => r.AwaitsDeveloper);
+        entity.HasIndex(r => r.DueAt).HasFilter("status IN ('Requested', 'Approved') AND eligibility <> 'Discretionary' AND struck_at IS NULL").HasDatabaseName("ix_refund_requests_sla");
+        entity.HasIndex(r => new { r.DeveloperId, r.StruckAt }).HasFilter("struck_at IS NOT NULL").HasDatabaseName("ix_refund_requests_strikes");
 
         // One live request per purchase; a declined one doesn't block asking again.
         entity.HasIndex(r => r.EntitlementId).IsUnique().HasFilter("status <> 'Declined'").HasDatabaseName("ux_refund_requests_entitlement_live");

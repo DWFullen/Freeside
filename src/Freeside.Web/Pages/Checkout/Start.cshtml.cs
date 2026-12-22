@@ -16,6 +16,7 @@ namespace Freeside.Web.Pages.Checkout;
 /// pay-what-you-want, then pays on the next page. Creating payment requests is rate-limited.
 /// </summary>
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[EnableRateLimiting(Security.RateLimitSetup.CheckoutPolicy)]
 public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, FreeClaimService freeClaims, AgeGate ageGate) : PageModel
 {
     public const string ClaimTokenKey = "Freeside.Checkout.ClaimToken";
@@ -48,7 +49,6 @@ public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, F
 
     public async Task<IActionResult> OnGetAsync() => await GateAsync() ?? Page();
 
-    [EnableRateLimiting(Accounts.AuthenticationSetup.RateLimitPolicy)]
     public async Task<IActionResult> OnPostAsync()
     {
         if (await GateAsync() is { } refused)
@@ -78,7 +78,6 @@ public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, F
     }
 
     /// <summary>Claims a free title (#90): no payment, no location, nothing on a rail.</summary>
-    [EnableRateLimiting(Accounts.AuthenticationSetup.RateLimitPolicy)]
     public async Task<IActionResult> OnPostClaimAsync()
     {
         if (await GateAsync() is { } refused)

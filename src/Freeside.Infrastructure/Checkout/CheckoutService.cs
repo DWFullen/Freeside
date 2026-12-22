@@ -77,6 +77,7 @@ public sealed partial class CheckoutService(
     Fees.FeeStanding standing,
     IServiceProvider services,
     IOptionsMonitor<FeeOptions> fees,
+    IOptionsMonitor<PaymentOptions> payments,
     TimeProvider time,
     ILogger<CheckoutService> logger)
 {
@@ -95,6 +96,21 @@ public sealed partial class CheckoutService(
         {
             LogGeoRefused(logger, geo.Country!, geo.Source);
             throw new CheckoutRefusedException("Freeside sells only to buyers in the US for now, and your connection appears to be outside the US. If you're in the US, turn off any VPN and try again.");
+        }
+
+        if (request.AccountId is { } buyer)
+        {
+            // Per account, in the database so it holds across instances (#99; AGENTS.md §4.9).
+            var holderId = EntitlementHolder.ForAccount(buyer).Id;
+            var since = time.GetUtcNow() - TimeSpan.FromHours(1);
+            var recent = await db.Orders.AsNoTracking()
+                .CountAsync(o => o.HolderKind == HolderKind.Account && o.HolderId == holderId && o.CreatedAt >= since, cancellationToken)
+                .ConfigureAwait(false);
+            if (recent >= payments.CurrentValue.CheckoutsPerAccountPerHour)
+            {
+                Observability.RateLimitMetrics.Rejected("checkouts-per-account");
+                throw new CheckoutRefusedException("You've started a lot of checkouts in the last hour. Finish or wait for one to expire, then try again later.");
+            }
         }
 
         var item = await (

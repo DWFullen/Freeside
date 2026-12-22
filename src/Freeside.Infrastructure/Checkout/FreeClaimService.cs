@@ -57,6 +57,7 @@ public sealed class FreeClaimService(
                 .ConfigureAwait(false);
             if (today >= options.CurrentValue.FreeClaimsPerDay)
             {
+                Observability.RateLimitMetrics.Rejected("free-claims-per-account");
                 throw new CheckoutRefusedException("You've claimed a lot of free titles today. Try again tomorrow.");
             }
         }

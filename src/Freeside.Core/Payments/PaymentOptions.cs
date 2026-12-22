@@ -36,6 +36,12 @@ public sealed class PaymentOptions
     public int FreeClaimsPerDay { get; set; } = 20;
 
     /// <summary>
+    /// Checkouts one signed-in account may start in an hour (#99; AGENTS.md §4.9): each one takes a
+    /// fresh address or invoice, so spam widens address gaps. Guests are held to the per-IP limit.
+    /// </summary>
+    public int CheckoutsPerAccountPerHour { get; set; } = 20;
+
+    /// <summary>
     /// <c>Signed</c> builds plans from verified signed payout configs (P4, #87); <c>Fake</c>
     /// (regtest only) reads payout rails without the signature check; unset: no plan source, so
     /// checkout is refused.

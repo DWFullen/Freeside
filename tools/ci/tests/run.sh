@@ -42,6 +42,7 @@ expect 1 tf-guard.sh "$fixtures/tf-guard/bad-telemetry"
 expect 1 tf-guard.sh "$fixtures/tf-guard/bad-password"
 expect 1 tf-guard.sh "$fixtures/tf-guard/bad-range"
 expect 1 tf-guard.sh "$fixtures/tf-guard/bad-generate"
+expect 1 tf-guard.sh "$fixtures/tf-guard/bad-local-auth"
 
 expect 0 tf-lock-check.sh "$fixtures/tf-lock/good"
 expect 1 tf-lock-check.sh "$fixtures/tf-lock/one-platform"

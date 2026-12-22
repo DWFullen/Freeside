@@ -4,7 +4,9 @@
 #   - creates random_password or tls_private_key, or any *_password generator;
 #   - sets generate_admin_password_or_ssh_key = true;
 #   - calls an Azure Verified Module without enable_telemetry = false;
-#   - pins a provider or module with a range instead of an exact version.
+#   - pins a provider or module with a range instead of an exact version;
+#   - calls the Log Analytics or App Insights AVM module without local auth
+#     disabled (ADR 0012 rule 4, decision on #10).
 # Usage: tools/ci/tf-guard.sh [dir...]
 set -euo pipefail
 
@@ -33,13 +35,18 @@ for f in "${files[@]}"; do
 
   # Every AVM module block sets enable_telemetry = false.
   awk -v file="$f" '
-    /^module[ \t]+"/ { inblock = 1; avm = 0; off = 0; name = $2; depth = 0 }
+    /^module[ \t]+"/ { inblock = 1; avm = 0; off = 0; law = 0; appi = 0; local_off = 0; name = $2; depth = 0 }
     inblock {
       if ($0 ~ /source[ \t]*=[ \t]*"Azure\/avm-/) avm = 1
       if ($0 ~ /enable_telemetry[ \t]*=[ \t]*false/) off = 1
+      if ($0 ~ /"Azure\/avm-res-operationalinsights-workspace\//) law = 1
+      if ($0 ~ /"Azure\/avm-res-insights-component\//) appi = 1
+      if ($0 ~ /log_analytics_workspace_local_authentication_enabled[ \t]*=[ \t]*false/) local_off = 1
+      if ($0 ~ /local_authentication_disabled[ \t]*=[ \t]*true/) local_off = 1
       depth += gsub(/\{/, "{"); depth -= gsub(/\}/, "}")
       if (depth == 0 && $0 ~ /\}/) {
         if (avm && !off) { print file ": module " name " is an AVM module without enable_telemetry = false"; bad = 1 }
+        if ((law || appi) && !local_off) { print file ": module " name " must disable local authentication"; bad = 1 }
         inblock = 0
       }
     }

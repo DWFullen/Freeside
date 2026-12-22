@@ -9,3 +9,21 @@ skip-check:
   # Module sources are registry modules with exact version pins and lock-file
   # provider hashes (ADR 0012). The registry has no commit-hash form.
   - CKV_TF_1
+  # Container registry (infra/README.md, deviations). Public endpoint: GitHub
+  # runners push images. Zone redundancy and dedicated data endpoints are on
+  # in prod (Premium) and off in dev and uat (Standard), which Checkov can't
+  # tell apart statically. One region, so no geo-replication. Images are
+  # signed and attested with build provenance (PR 10) instead of the retired
+  # Docker Content Trust, and scanned in CI instead of ACR quarantine.
+  - CKV_AZURE_139
+  - CKV_AZURE_233
+  - CKV_AZURE_237
+  - CKV_AZURE_165
+  - CKV_AZURE_164
+  - CKV_AZURE_166
+  # Postgres geo-redundant backup: on in prod, off in dev and uat (signet test
+  # data), set per environment in locals.
+  - CKV_AZURE_136
+  # The ops vault holds no keys; this fires on the AVM module's empty key
+  # submodule. The app vault's keys are RSA-HSM and EC-HSM.
+  - CKV_AZURE_112

@@ -10,6 +10,9 @@ name: Terraform environment
 # Variables, set by the operator from infra/bootstrap's outputs:
 #   AZURE_CLIENT_ID_<ENV>_PLAN, AZURE_CLIENT_ID_<ENV>_APPLY,
 #   TFSTATE_STORAGE_ACCOUNT, TFSTATE_RESOURCE_GROUP, OPS_KEY_VAULT
+# Set by the operator: OPERATOR_ENTRA_GROUP_ID (object ID of the operator
+#   group), and OPERATOR_IP_RANGES (JSON list, normally unset) while opening
+#   the app Key Vault firewall to set secret values.
 # Secrets (masked in logs): AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
 
 on:
@@ -49,6 +52,8 @@ env:
   ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
   TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
   TF_VAR_tenant_id: ${{ secrets.AZURE_TENANT_ID }}
+  TF_VAR_operator_group_object_id: ${{ vars.OPERATOR_ENTRA_GROUP_ID }}
+  TF_VAR_operator_ip_ranges: ${{ vars.OPERATOR_IP_RANGES || '[]' }}
   TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
   TFSTATE_RESOURCE_GROUP: ${{ vars.TFSTATE_RESOURCE_GROUP }}
   OPS_KEY_VAULT: ${{ vars.OPS_KEY_VAULT }}

@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Freeside.Regtest.Tests;
 
 /// <summary>The read-only BTCPay connection check (#38) against the regtest stack.</summary>
+[Trait("Category", "Regtest")]
 public sealed class BtcpayConnectionCheckRegtestTests(RegtestStoreFixture stack) : IClassFixture<RegtestStoreFixture>
 {
     [Fact]

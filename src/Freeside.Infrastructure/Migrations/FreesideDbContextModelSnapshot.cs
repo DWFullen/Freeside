@@ -874,6 +874,10 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("access_failed_count");
 
+                    b.Property<DateTimeOffset?>("AgeAttestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("age_attested_at");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text")

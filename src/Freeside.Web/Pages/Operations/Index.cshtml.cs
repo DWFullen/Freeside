@@ -1,4 +1,5 @@
 using Freeside.Infrastructure.Accounts;
+using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Onboarding;
 using Freeside.Infrastructure.Operations;
 using Freeside.Web.Accounts;
@@ -26,6 +27,7 @@ public sealed class IndexModel(
     PasskeyStepUp stepUp,
     OperatorReviews reviews,
     Takedowns takedowns,
+    QueueRetry retries,
     IOptionsMonitor<OperatorOptions> options) : PageModel
 {
     public const string StepUpRequired = "Confirm with your passkey first. Every review answer needs it.";
@@ -56,7 +58,16 @@ public sealed class IndexModel(
     [BindProperty]
     public BlockCode? Code { get; set; }
 
+    /// <summary>The queue of a Dead row to retry (#248).</summary>
+    [BindProperty]
+    public string? Queue { get; set; }
+
+    [BindProperty]
+    public long RowId { get; set; }
+
     public IReadOnlyList<ReviewItem> Items { get; private set; } = [];
+
+    public IReadOnlyList<DeadRow> Dead { get; private set; } = [];
 
     public IReadOnlyList<ActiveHold> Holds { get; private set; } = [];
 
@@ -122,10 +133,10 @@ public sealed class IndexModel(
 
     /// <summary>Takes a title off sale until an operator lifts the hold (#249). Owners keep it (P3).</summary>
     public Task<IActionResult> OnPostHoldAsync() =>
-        TakedownAsync(async id => Message = $"Title {await takedowns.HoldAsync(Title ?? "", id, Reason ?? "", HttpContext.RequestAborted):D} is on hold and off sale.");
+        ActAsync(async id => Message = $"Title {await takedowns.HoldAsync(Title ?? "", id, Reason ?? "", HttpContext.RequestAborted):D} is on hold and off sale.");
 
     public Task<IActionResult> OnPostLiftAsync() =>
-        TakedownAsync(async id =>
+        ActAsync(async id =>
         {
             if (!Guid.TryParse(Title, out var titleId))
             {
@@ -138,7 +149,7 @@ public sealed class IndexModel(
 
     /// <summary>Blocks a build's bytes as confirmed malware (ADR 0016): the one exception to P3.</summary>
     public Task<IActionResult> OnPostBlockAsync() =>
-        TakedownAsync(async id =>
+        ActAsync(async id =>
         {
             if (Code is not { } code)
             {
@@ -150,16 +161,24 @@ public sealed class IndexModel(
         });
 
     public Task<IActionResult> OnPostUnblockAsync() =>
-        TakedownAsync(async id =>
+        ActAsync(async id =>
         {
             await takedowns.UnblockAsync(Build ?? "", id, Reason ?? "", HttpContext.RequestAborted);
             Message = "Unblocked. Owners can download the file again.";
         });
 
+    /// <summary>Sends a Dead queue row through the normal claim again (#248).</summary>
+    public Task<IActionResult> OnPostRetryAsync() =>
+        ActAsync(async id =>
+        {
+            await retries.RetryAsync(Queue ?? "", RowId, id, Reason ?? "", HttpContext.RequestAborted);
+            Message = $"{Queue} row {RowId} is queued to run again.";
+        });
+
     /// <summary>The actor written to the ledger for an operator's answer.</summary>
     public static string OperatorId(Guid accountId) => "operator:" + accountId.ToString("D");
 
-    private async Task<IActionResult> TakedownAsync(Func<string, Task> act)
+    private async Task<IActionResult> ActAsync(Func<string, Task> act)
     {
         if (await OperatorAsync() is not { } user || !HasPasskey)
         {
@@ -176,7 +195,7 @@ public sealed class IndexModel(
         {
             await act(OperatorId(user.Id));
         }
-        catch (TakedownRefusedException ex)
+        catch (Exception ex) when (ex is TakedownRefusedException or QueueRetryRefusedException)
         {
             Error = ex.Message;
         }
@@ -203,6 +222,7 @@ public sealed class IndexModel(
             Items = await reviews.ListAsync(HttpContext.RequestAborted);
             Holds = await takedowns.HoldsAsync(HttpContext.RequestAborted);
             Blocks = await takedowns.BlocksAsync(HttpContext.RequestAborted);
+            Dead = await retries.DeadAsync(HttpContext.RequestAborted);
         }
 
         return Page();

@@ -131,6 +131,53 @@ public sealed class OperatorConsoleTests(AuthServices services)
     }
 
     [Fact]
+    public async Task A_Dead_row_is_listed_and_retrying_it_needs_a_step_up_and_a_reason()
+    {
+        await using var factory = new AuthWebFactory(services);
+        var cookies = new CookieContainer();
+        using var client = factory.CreateDefaultClient(factory.Origin, new CookieContainerHandler(cookies));
+        var account = await SignedIn.AccountAsync(services, client);
+        MakeOperator(factory, account);
+        await AddPasskeyAsync(factory, account);
+        var type = $"test.dead.{Guid.NewGuid():N}";
+        var id = await PostgresFixture.ScalarAsync<long>(services.Postgres.SuperuserConnectionString, $"""
+            INSERT INTO jobs (job_type, payload, status, attempts, completed_at, created_at, last_error, max_attempts)
+            VALUES ('{type}', '{"{"}{"}"}'::jsonb, 'Dead', 10, now() - interval '1 hour', now() - interval '2 hours', 'System.TimeoutException: provider timed out', 10)
+            RETURNING id
+            """);
+
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync(_page, Ct));
+        Assert.Contains($"data-row-id=\"{id}\"", html, StringComparison.Ordinal);
+        Assert.Contains("provider timed out", html, StringComparison.Ordinal);
+
+        using (var refused = await RetryAsync(client, id, "provider is back"))
+        {
+            Assert.Contains(Pages.Operations.IndexModel.StepUpRequired, WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+        }
+
+        Assert.Equal("Dead", await PostgresFixture.ScalarAsync<string>(services.AppConnectionString, $"SELECT status FROM jobs WHERE id = {id}"));
+        cookies.Add(factory.Origin, new Cookie(PasskeyStepUp.CookieName, factory.Services.GetRequiredService<PasskeyStepUp>().Mint(account)) { Secure = true, Path = "/" });
+
+        using (var noReason = await RetryAsync(client, id, " "))
+        {
+            Assert.Contains("Give a reason", WebUtility.HtmlDecode(await noReason.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+        }
+
+        using (var retried = await RetryAsync(client, id, "provider is back"))
+        {
+            Assert.Contains("queued to run again", WebUtility.HtmlDecode(await retried.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+        }
+
+        Assert.Equal("Pending/0", await PostgresFixture.ScalarAsync<string>(services.AppConnectionString, $"SELECT status || '/' || attempts FROM jobs WHERE id = {id}"));
+        Assert.Equal($"operator:{account:D}", await PostgresFixture.ScalarAsync<string>(services.AppConnectionString,
+            $"SELECT actor FROM ledger_entries WHERE entry_type = 'queue.retried' AND subject_id = 'jobs:{id}'"));
+        Assert.DoesNotContain($"data-row-id=\"{id}\"", await client.GetStringAsync(_page, Ct), StringComparison.Ordinal);
+
+        // Don't leave a runnable row for another test's worker.
+        await PostgresFixture.ScalarAsync<int>(services.Postgres.SuperuserConnectionString, $"WITH d AS (DELETE FROM jobs WHERE id = {id} RETURNING 1) SELECT count(*)::int FROM d");
+    }
+
+    [Fact]
     public async Task Newly_listed_titles_are_considered_once_for_the_random_sample()
     {
         await using var factory = new AuthWebFactory(services);
@@ -185,6 +232,19 @@ public sealed class OperatorConsoleTests(AuthServices services)
         var user = await users.FindByIdAsync(account.ToString("D")) ?? throw new InvalidOperationException("No user.");
         var passkey = new UserPasskeyInfo(Guid.NewGuid().ToByteArray(), [1, 2, 3], DateTimeOffset.UtcNow, 0, ["internal"], true, false, false, [1], [1]);
         Assert.True((await users.AddOrUpdatePasskeyAsync(user, passkey)).Succeeded);
+    }
+
+    private static async Task<HttpResponseMessage> RetryAsync(HttpClient client, long id, string reason)
+    {
+        var token = await LoginLinkTests.AntiforgeryTokenAsync(client, new Uri("/account", UriKind.Relative));
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Queue"] = "jobs",
+            ["RowId"] = id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["Reason"] = reason,
+            ["__RequestVerificationToken"] = token,
+        });
+        return await client.PostAsync(new Uri("/operator?handler=Retry", UriKind.Relative), form, Ct);
     }
 
     private static async Task<HttpResponseMessage> ResolveAsync(HttpClient client, ReviewKind kind, string key, ReviewAction action, string reason)

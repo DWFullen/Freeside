@@ -17,7 +17,7 @@ public static class Slugs
     {
         "about", "account", "accounts", "admin", "api", "assets", "auth", "browse", "cart", "checkout",
         "css", "dashboard", "developer", "developers", "docs", "download", "downloads", "feed", "freeside",
-        "games", "healthz", "help", "img", "js", "legal", "library", "login", "logout", "new", "orders",
+        "games", "healthz", "help", "img", "js", "legal", "library", "login", "logout", "new", "orders", "payouts",
         "policy", "privacy", "receipts", "refunds", "search", "settings", "signin", "signup", "sprawl",
         "standards", "static", "status", "store", "support", "terms", "titles", "transparency",
         "webhooks", "well-known", "wwwroot",

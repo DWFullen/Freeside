@@ -36,6 +36,20 @@ public sealed class StartupTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<Freeside.Infrastructure.Refunds.RefundSla>());
     }
 
+    [Fact]
+    public void With_signed_payouts_the_worker_sends_payout_change_notices()
+    {
+        using var host = BuildHost("regtest", withDatabase: true, new Dictionary<string, string?>
+        {
+            ["Payouts:Signed:Host"] = "freesidegames.example",
+            ["Payouts:Signed:RelayAdapter"] = "Fake",
+        });
+        using var scope = host.Services.CreateScope();
+
+        var handlers = scope.ServiceProvider.GetServices<Freeside.Core.Messaging.IOutboxHandler>();
+        Assert.Contains(handlers, h => h.MessageType == Freeside.Infrastructure.Payouts.Signed.PayoutConfigs.ChangePendingMessageType);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

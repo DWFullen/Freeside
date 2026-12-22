@@ -1,0 +1,26 @@
+@page "/payouts/cancel"
+@model Freeside.Web.Pages.Payouts.CancelModel
+@{
+    ViewData["Title"] = "Cancel a payout change";
+}
+<h1>Cancel a payout change</h1>
+@if (Model.Cancelled == true)
+{
+  <p role="status" data-testid="cancelled">The change is cancelled. Your current payout settings stay in place, and changes are locked until Freeside reviews them with you.</p>
+}
+else if (Model.Cancelled == false)
+{
+  <p data-testid="nothing">There's nothing to cancel: the change was already cancelled or has already taken effect. If it took effect and you didn't make it, contact Freeside now.</p>
+}
+else if (!Model.Valid)
+{
+  <p role="alert" data-testid="invalid">This link isn't valid, or the change has already taken effect. If you didn't make a payout change, contact Freeside now.</p>
+}
+else
+{
+  <p>Someone signed new payout settings for your storefront. If it wasn't you, cancel the change. Cancelling also locks payout changes until Freeside reviews them with you.</p>
+  <form method="post">
+    <input type="hidden" name="t" value="@Model.Token">
+    <button type="submit">Cancel the change</button>
+  </form>
+}

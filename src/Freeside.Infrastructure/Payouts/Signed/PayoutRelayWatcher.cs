@@ -132,6 +132,12 @@ public static class SignedPayoutServiceCollectionExtensions
         services.TryAddSingleton<Nip05Resolver>();
         services.TryAddScoped<PayoutConfigs>();
         services.TryAddScoped<PayoutSetup>();
+        if (watch)
+        {
+            // The worker sends the payout-change notices (#86).
+            services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Messaging.IOutboxHandler, PayoutChangeEmailHandler>());
+        }
+
         switch (configuration[$"{SignedPayoutOptions.SectionName}:RelayAdapter"])
         {
             case SignedPayoutOptions.FakeRelays:

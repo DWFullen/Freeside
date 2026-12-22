@@ -165,6 +165,56 @@ public sealed class PayoutConfigsTests(PostgresFixture postgres) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_change_sends_a_notice_whose_link_cancels_it_and_locks_changes_until_review()
+    {
+        var (developer, configs) = await OnboardAsync();
+        var first = configs.Signed();
+        await WithConfigsAsync(c => c.SubmitAsync(developer, first.Payload, first.Event, "corr-1", Ct));
+        await SeedStoreAsync(developer, configs.Descriptor);
+        Assert.Equal(0L, await OutboxCountAsync(developer));
+        var change = configs.Signed(seq: 2, prev: first.EventId, notBefore: _clock.GetUtcNow().ToUnixTimeSeconds() + (72 * 3600));
+        await WithConfigsAsync(c => c.SubmitAsync(developer, change.Payload, change.Event, "corr-2", Ct));
+
+        Assert.Equal(1L, await OutboxCountAsync(developer));
+        var payload = await PostgresFixture.ScalarAsync<string>(postgres.SuperuserConnectionString,
+            $"SELECT payload::text FROM outbox_messages WHERE message_type = '{PayoutConfigs.ChangePendingMessageType}' AND payload::text LIKE '%{developer}%'");
+        var url = new Uri(System.Text.Json.JsonDocument.Parse(payload).RootElement.GetProperty("CancelUrl").GetString()!);
+        Assert.Equal($"https://{_host}/payouts/cancel", url.GetLeftPart(UriPartial.Path));
+        var token = Uri.UnescapeDataString(url.Query["?t=".Length..]);
+
+        var target = await WithConfigsAsync(c => Task.FromResult(c.ReadCancelToken(token)));
+        Assert.Equal((developer, change.EventId), target);
+        Assert.Null(await WithConfigsAsync(c => Task.FromResult(c.ReadCancelToken(token + "x"))));
+        Assert.True(await WithConfigsAsync(c => c.CancelPendingAsync(developer, change.EventId, "cancel-link", "corr-3", Ct)));
+        Assert.False(await WithConfigsAsync(c => c.CancelPendingAsync(developer, change.EventId, "cancel-link", "corr-3", Ct)));
+
+        // The cancelled config never becomes active, and nothing new is accepted until an operator unlocks.
+        _clock.Advance(TimeSpan.FromHours(73));
+        Assert.Equal(first.EventId, (await VerifyAsync(developer)).EventId);
+        Assert.Null((await WithConfigsAsync(c => c.TransparencyAsync(developer, Ct))).PendingEventJson);
+        var next = configs.Signed(seq: 3, prev: change.EventId, notBefore: _clock.GetUtcNow().ToUnixTimeSeconds() + (72 * 3600));
+        await Assert.ThrowsAsync<PayoutConfigRejectedException>(() => WithConfigsAsync(c => c.SubmitAsync(developer, next.Payload, next.Event, "corr-4", Ct)));
+        await WithConfigsAsync(c => c.UnlockChangesAsync(developer, "operator:alice", "Developer confirmed the cancel was theirs.", Ct));
+        await WithConfigsAsync(c => c.SubmitAsync(developer, next.Payload, next.Event, "corr-4", Ct));
+        Assert.Equal(2, await LedgerCountAsync(developer, PayoutConfigs.ChangesLocked) + await LedgerCountAsync(developer, PayoutConfigs.ChangesUnlocked));
+    }
+
+    [Fact]
+    public async Task An_active_config_cant_be_cancelled()
+    {
+        var (developer, configs) = await OnboardAsync();
+        var first = configs.Signed();
+        await WithConfigsAsync(c => c.SubmitAsync(developer, first.Payload, first.Event, "corr-1", Ct));
+
+        Assert.False(await WithConfigsAsync(c => c.CancelPendingAsync(developer, first.EventId, "cancel-link", "corr-2", Ct)));
+        Assert.False(await WithConfigsAsync(c => c.ChangesLockedAsync(developer, Ct)));
+    }
+
+    private Task<long> OutboxCountAsync(Guid developer) =>
+        PostgresFixture.ScalarAsync<long>(postgres.SuperuserConnectionString,
+            $"SELECT count(*) FROM outbox_messages WHERE message_type = '{PayoutConfigs.ChangePendingMessageType}' AND payload::text LIKE '%{developer}%'");
+
+    [Fact]
     public async Task A_database_writer_who_inserts_their_own_config_gets_the_sale_refused_not_redirected()
     {
         var (developer, configs) = await OnboardAsync();

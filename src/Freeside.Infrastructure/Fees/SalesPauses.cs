@@ -23,7 +23,10 @@ public static class PauseReasons
     /// <summary>A developer without a mandate past the grace allowance (#112).</summary>
     public const string GraceExceeded = "grace-allowance-exceeded";
 
-    public static readonly IReadOnlyList<string> All = [ReturnNotFixed, UnauthorizedReturn, GraceExceeded];
+    /// <summary>Three refund SLA strikes (project.md §4.7, #119). An operator reviews and ends it.</summary>
+    public const string RefundStrikes = "refund-strikes";
+
+    public static readonly IReadOnlyList<string> All = [ReturnNotFixed, UnauthorizedReturn, GraceExceeded, RefundStrikes];
 }
 
 /// <summary>

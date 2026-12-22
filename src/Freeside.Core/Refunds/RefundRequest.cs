@@ -165,6 +165,29 @@ public sealed class RefundRequest
 
     public DateTimeOffset? CompletedAt { get; private set; }
 
+    /// <summary>When the developer was warned the SLA is close (#119).</summary>
+    public DateTimeOffset? SlaWarnedAt { get; private set; }
+
+    /// <summary>When this request cost the developer a strike for missing the SLA (#119). At most one per request.</summary>
+    public DateTimeOffset? StruckAt { get; private set; }
+
+    /// <summary>Owed and not yet sent: the developer still has to act.</summary>
+    public bool AwaitsDeveloper => IsOwed && Status is RefundStatus.Requested or RefundStatus.Approved;
+
+    public void MarkSlaWarned(DateTimeOffset now) => SlaWarnedAt ??= Text.Utc(now, nameof(now));
+
+    /// <summary>Records the strike. Returns false if this request already gave one or doesn't owe one.</summary>
+    public bool Strike(DateTimeOffset now)
+    {
+        if (StruckAt is not null || !AwaitsDeveloper || now < DueAt)
+        {
+            return false;
+        }
+
+        StruckAt = UpdatedAt = Text.Utc(now, nameof(now));
+        return true;
+    }
+
     /// <summary>How long a buyer has to say a sent refund didn't arrive before it counts as received.</summary>
     public static readonly TimeSpan ConfirmationWindow = TimeSpan.FromDays(7);
 

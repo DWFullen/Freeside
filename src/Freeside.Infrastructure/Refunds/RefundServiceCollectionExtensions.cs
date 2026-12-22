@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -6,10 +7,12 @@ namespace Freeside.Infrastructure.Refunds;
 
 public static class RefundServiceCollectionExtensions
 {
-    /// <summary>The worker's refund pass: completes sent refunds nobody disputed (#118).</summary>
+    /// <summary>The worker's refund pass: completes sent refunds nobody disputed (#118), and runs the SLA (#119).</summary>
     public static IServiceCollection AddFreesideRefundWorker(this IServiceCollection services)
     {
         services.AddHostedService<RefundSweepService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Messaging.IOutboxHandler, RefundSlaWarningEmailHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Messaging.IOutboxHandler, RefundStrikeEmailHandler>());
         return services;
     }
 }
@@ -31,6 +34,8 @@ internal sealed partial class RefundSweepService(IServiceScopeFactory scopes, Ti
                 {
                     LogCompleted(logger, completed);
                 }
+
+                await scope.ServiceProvider.GetRequiredService<RefundSla>().RunAsync(stoppingToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

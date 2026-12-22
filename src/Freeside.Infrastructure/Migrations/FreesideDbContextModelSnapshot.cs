@@ -892,11 +892,19 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("sent_at");
 
+                    b.Property<DateTimeOffset?>("SlaWarnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sla_warned_at");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("StruckAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("struck_at");
 
                     b.Property<Guid>("TitleId")
                         .HasColumnType("uuid")
@@ -917,6 +925,10 @@ namespace Freeside.Infrastructure.Migrations
                         .HasDatabaseName("ix_refund_requests_confirm_by")
                         .HasFilter("status = 'Sent' AND NOT disputed");
 
+                    b.HasIndex("DueAt")
+                        .HasDatabaseName("ix_refund_requests_sla")
+                        .HasFilter("status IN ('Requested', 'Approved') AND eligibility <> 'Discretionary' AND struck_at IS NULL");
+
                     b.HasIndex("EntitlementId")
                         .IsUnique()
                         .HasDatabaseName("ux_refund_requests_entitlement_live")
@@ -932,6 +944,10 @@ namespace Freeside.Infrastructure.Migrations
 
                     b.HasIndex("TitleId")
                         .HasDatabaseName("ix_refund_requests_title_id");
+
+                    b.HasIndex("DeveloperId", "StruckAt")
+                        .HasDatabaseName("ix_refund_requests_strikes")
+                        .HasFilter("struck_at IS NOT NULL");
 
                     b.HasIndex("DeveloperId", "Status", "DueAt")
                         .HasDatabaseName("ix_refund_requests_developer_queue");

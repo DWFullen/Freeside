@@ -94,8 +94,17 @@ internal sealed class AzureQuarantineStore : IQuarantineStore
         return properties.Value.ContentLength;
     }
 
-    public async Task<Stream> OpenReadAsync(string blobName, CancellationToken cancellationToken = default) =>
-        await _container.GetBlobClient(blobName).OpenReadAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+    public async Task<Stream> OpenReadAsync(string blobName, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await _container.GetBlobClient(blobName).OpenReadAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (RequestFailedException ex) when (ex.Status == 404)
+        {
+            throw new FileNotFoundException($"No blob {blobName} in quarantine.", blobName, ex);
+        }
+    }
 
     public Task DeleteAsync(string blobName, CancellationToken cancellationToken = default) =>
         _container.GetBlobClient(blobName).DeleteIfExistsAsync(DeleteSnapshotsOption.IncludeSnapshots, cancellationToken: cancellationToken);

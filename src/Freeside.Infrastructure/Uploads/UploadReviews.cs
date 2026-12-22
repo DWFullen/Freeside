@@ -72,6 +72,18 @@ public sealed partial class UploadReviews(
         return true;
     }
 
+    /// <summary>Opens a review at once, for example on a malware hit (#106). Does nothing if one is open.</summary>
+    public async Task OpenAsync(Guid developerId, string reason, CancellationToken cancellationToken = default)
+    {
+        if (await IsOpenAsync(developerId, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await unitOfWork.ExecuteAsync(ct => ledger.AppendAsync(Entry(developerId, Opened, "system", reason), ct), cancellationToken).ConfigureAwait(false);
+        LogOpened(logger, developerId, 1);
+    }
+
     /// <summary>An operator closes the review, with their identity and reason on the ledger.</summary>
     public async Task CloseAsync(Guid developerId, string operatorId, string reason, CancellationToken cancellationToken = default)
     {

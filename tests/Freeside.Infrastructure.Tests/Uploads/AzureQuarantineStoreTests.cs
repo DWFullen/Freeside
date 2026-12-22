@@ -102,7 +102,7 @@ public sealed class AzureQuarantineStoreTests(AzuriteFixture azurite)
     public void An_account_key_is_refused_outside_regtest(string network, string? failure)
     {
         var validator = new UploadOptionsValidator(Options.Create(new BitcoinOptions { Network = network }));
-        var result = validator.Validate(null, new UploadOptions { Adapter = UploadOptions.AzureAdapter, Azure = new() { ConnectionString = azurite.ConnectionString } });
+        var result = validator.Validate(null, new UploadOptions { Adapter = UploadOptions.AzureAdapter, Scanner = UploadOptions.DefenderScanner, Azure = new() { ConnectionString = azurite.ConnectionString } });
 
         if (failure is null)
         {
@@ -119,8 +119,10 @@ public sealed class AzureQuarantineStoreTests(AzuriteFixture azurite)
     {
         var validator = new UploadOptionsValidator(Options.Create(new BitcoinOptions { Network = "mainnet" }));
 
-        Assert.True(validator.Validate(null, new UploadOptions { Adapter = UploadOptions.AzureAdapter, Azure = new() { ServiceUri = "https://acct.blob.core.windows.net" } }).Succeeded);
+        Assert.True(validator.Validate(null, new UploadOptions { Adapter = UploadOptions.AzureAdapter, Scanner = UploadOptions.DefenderScanner, Azure = new() { ServiceUri = "https://acct.blob.core.windows.net" } }).Succeeded);
         Assert.Contains("https", validator.Validate(null, new UploadOptions { Adapter = UploadOptions.AzureAdapter, Azure = new() { ServiceUri = "http://acct.blob.core.windows.net" } }).FailureMessage, StringComparison.Ordinal);
+        Assert.Contains("Nothing is promoted unscanned", validator.Validate(null, new UploadOptions { Adapter = UploadOptions.AzureAdapter, Azure = new() { ServiceUri = "https://acct.blob.core.windows.net" } }).FailureMessage, StringComparison.Ordinal);
+        Assert.Contains("50 GB", validator.Validate(null, new UploadOptions { Adapter = UploadOptions.AzureAdapter, Scanner = UploadOptions.DefenderScanner, MaxFileBytes = UploadOptions.DefenderMaxBytes + 1, MaxVersionBytes = 4 * UploadOptions.DefenderMaxBytes, Azure = new() { ServiceUri = "https://acct.blob.core.windows.net" } }).FailureMessage, StringComparison.Ordinal);
         Assert.Contains("1 hour", validator.Validate(null, new UploadOptions { GrantLifetime = TimeSpan.FromHours(2) }).FailureMessage, StringComparison.Ordinal);
     }
 

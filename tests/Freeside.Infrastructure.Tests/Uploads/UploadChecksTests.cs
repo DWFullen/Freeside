@@ -23,6 +23,7 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    private readonly Clock _clock = new(DateTimeOffset.UtcNow);
     private readonly string _root = Path.Combine(Path.GetTempPath(), "freeside-checks-" + Guid.NewGuid().ToString("N"));
     private ServiceProvider _services = null!;
 
@@ -40,7 +41,7 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddLogging();
-        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<TimeProvider>(_clock);
         services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
         services.AddSingleton<IOptionsMonitor<UploadOptions>>(new OptionsBox<UploadOptions>(settings));
         services.AddSingleton<IOptions<UploadOptions>>(Options.Create(settings));
@@ -53,6 +54,9 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         services.AddScoped<BuildUploads>();
         services.AddScoped<UploadReviews>();
         services.AddScoped<UploadChecks>();
+        services.AddScoped<UploadPipeline>();
+        services.AddSingleton<FakeMalwareScanResults>();
+        services.AddSingleton<IMalwareScanResults>(p => p.GetRequiredService<FakeMalwareScanResults>());
         _services = services.BuildServiceProvider(validateScopes: true);
         return ValueTask.CompletedTask;
     }
@@ -79,11 +83,11 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal(UploadState.Scanning, upload.State);
         Assert.Equal(FileTypes.Zip, upload.FileKind);
         Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content)), upload.Sha256);
-        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM outbox_messages WHERE message_type = '{UploadChecks.CheckedMessageType}' AND payload::text LIKE '%{id}%'"));
+        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM ledger_entries WHERE subject_id = '{id}' AND next_state = 'Scanning'"));
 
         // Checking again does nothing.
         await CheckAsync(id);
-        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM outbox_messages WHERE message_type = '{UploadChecks.CheckedMessageType}' AND payload::text LIKE '%{id}%'"));
+        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM ledger_entries WHERE subject_id = '{id}' AND next_state = 'Scanning'"));
     }
 
     [Fact]
@@ -169,6 +173,74 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.False(await With<UploadReviews, bool>(r => r.ConsiderAsync(developer, Ct)));
     }
 
+    [Fact]
+    public async Task Nothing_is_checked_while_a_write_grant_could_still_change_the_bytes()
+    {
+        var (account, title) = await SeedAsync();
+        var id = await UploadAsync(account, title, BuildOs.Linux, "1.0", "game.zip", Zip(100), frozen: false);
+
+        await RunPipelineAsync();
+        Assert.Equal(UploadState.Uploaded, (await UploadRowAsync(id)).State);
+
+        _clock.Advance(TimeSpan.FromMinutes(36));
+        await RunPipelineAsync();
+        Assert.Equal(UploadState.Verified, (await UploadRowAsync(id)).State);
+    }
+
+    [Fact]
+    public async Task A_clean_scan_verifies_the_build()
+    {
+        var (account, title) = await SeedAsync();
+        var id = await UploadAsync(account, title, BuildOs.Windows, "1.0", "game.zip", Zip(100));
+
+        await RunPipelineAsync();
+
+        var upload = await UploadRowAsync(id);
+        Assert.Equal(UploadState.Verified, upload.State);
+        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM ledger_entries WHERE subject_id = '{id}' AND next_state = 'Verified' AND reason LIKE 'malware scan: No threats found%'"));
+    }
+
+    [Fact]
+    public async Task A_malware_hit_rejects_deletes_and_opens_a_review()
+    {
+        var (account, title) = await SeedAsync();
+        var infected = Zip(100).Concat(System.Text.Encoding.ASCII.GetBytes(FakeMalwareScanResults.Eicar)).ToArray();
+        var id = await UploadAsync(account, title, BuildOs.Windows, "1.0", "game.zip", infected);
+
+        await RunPipelineAsync();
+
+        var upload = await UploadRowAsync(id);
+        Assert.Equal(UploadState.Rejected, upload.State);
+        Assert.True(upload.Violation);
+        Assert.Contains("malware scan flagged", upload.RejectReason, StringComparison.Ordinal);
+        Assert.True(await With<UploadReviews, bool>(r => r.IsOpenAsync(upload.DeveloperId, Ct)));
+        await Assert.ThrowsAsync<FileNotFoundException>(async () => await (await Store().OpenReadAsync(upload.BlobName, Ct)).DisposeAsync());
+        await Assert.ThrowsAsync<UploadRefusedException>(() => With<BuildUploads, UploadStatus>(u => u.StartAsync(account, title, BuildOs.Windows, "2.0", "game.zip", 10, Ct)));
+    }
+
+    [Theory]
+    [InlineData(ScanOutcome.Failed, "couldn't check")]
+    [InlineData(ScanOutcome.Pending, "didn't finish in time")]
+    public async Task A_failed_or_overdue_scan_fails_closed(ScanOutcome outcome, string reason)
+    {
+        var (account, title) = await SeedAsync();
+        var id = await UploadAsync(account, title, BuildOs.Windows, "1.0", "game.zip", Zip(100));
+        _services.GetRequiredService<FakeMalwareScanResults>().Set(BuildUpload.BlobNameFor(id), new ScanVerdict(outcome, "scan result 'Error'"));
+
+        await RunPipelineAsync();
+        if (outcome == ScanOutcome.Pending)
+        {
+            Assert.Equal(UploadState.Scanning, (await UploadRowAsync(id)).State);
+            _clock.Advance(TimeSpan.FromHours(3));
+            await RunPipelineAsync();
+        }
+
+        var upload = await UploadRowAsync(id);
+        Assert.Equal(UploadState.Rejected, upload.State);
+        Assert.False(upload.Violation);
+        Assert.Contains(reason, upload.RejectReason, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(1, 1)]
     [InlineData(5_000, 7)]
@@ -202,9 +274,15 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         return bytes;
     }
 
+    private async Task RunPipelineAsync()
+    {
+        await using var scope = _services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<UploadPipeline>().RunOnceAsync(Ct);
+    }
+
     private FakeQuarantineStore Store() => _services.GetRequiredService<FakeQuarantineStore>();
 
-    private async Task<Guid> UploadAsync(Guid account, Guid title, BuildOs os, string version, string name, byte[] content)
+    private async Task<Guid> UploadAsync(Guid account, Guid title, BuildOs os, string version, string name, byte[] content, bool frozen = true)
     {
         var started = await With<BuildUploads, UploadStatus>(u => u.StartAsync(account, title, os, version, name, content.Length, Ct));
         var blob = Core.Uploads.BuildUpload.BlobNameFor(started.Id);
@@ -216,6 +294,11 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         }
 
         Assert.Equal(UploadState.Uploaded, (await With<BuildUploads, UploadStatus>(u => u.CompleteAsync(account, started.Id, Ct))).State);
+        if (frozen)
+        {
+            _clock.Advance(TimeSpan.FromHours(1));
+        }
+
         return started.Id;
     }
 
@@ -258,6 +341,15 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         db.Titles.Add(title);
         await db.SaveChangesAsync(Ct);
         return (user.Id, title.Id);
+    }
+
+    private sealed class Clock(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _now = start;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan by) => _now += by;
     }
 
     private sealed class TrickleStream(byte[] bytes, int readSize) : MemoryStream(bytes)

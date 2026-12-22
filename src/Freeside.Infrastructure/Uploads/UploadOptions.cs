@@ -19,11 +19,25 @@ public sealed class UploadOptions
     /// <summary>The block size the uploader uses. 50,000 blocks of 16 MiB is about 780 GiB.</summary>
     public long BlockSize { get; set; } = 16L * 1024 * 1024;
 
-    /// <summary>The largest file accepted (#105).</summary>
-    public long MaxFileBytes { get; set; } = 64L * 1024 * 1024 * 1024;
+    /// <summary>The largest file accepted (#105): 50 GB, the most Defender for Storage scans (#106).</summary>
+    public long MaxFileBytes { get; set; } = DefenderMaxBytes;
 
     /// <summary>The most a title version may hold across its OS builds (#105).</summary>
-    public long MaxVersionBytes { get; set; } = 192L * 1024 * 1024 * 1024;
+    public long MaxVersionBytes { get; set; } = 3 * DefenderMaxBytes;
+
+    /// <summary>Defender for Storage scans blobs up to 50 GB; larger ones come back "Not scanned".</summary>
+    public const long DefenderMaxBytes = 50_000_000_000;
+
+    public const string DefenderScanner = "Defender";
+
+    /// <summary><c>Defender</c> (with <c>Azure</c>) or <c>Fake</c> (regtest only). Required whenever uploads are on: nothing is promoted unscanned.</summary>
+    public string? Scanner { get; set; }
+
+    /// <summary>How long after an upload is frozen to wait for a scan result before rejecting it (fail closed).</summary>
+    public TimeSpan ScanTimeout { get; set; } = TimeSpan.FromHours(2);
+
+    /// <summary>How often the worker moves uploads along.</summary>
+    public TimeSpan PipelineEvery { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Rejections in <see cref="ViolationWindow"/> that send a developer's uploads to review (#105).</summary>
     public int ViolationsForReview { get; set; } = 5;
@@ -97,6 +111,30 @@ internal sealed class UploadOptionsValidator(IOptions<BitcoinOptions> bitcoin) :
         if (options.ViolationsForReview < 1 || options.ViolationWindow <= TimeSpan.Zero || options.AbandonAfter <= TimeSpan.Zero)
         {
             failures.Add("Uploads:ViolationsForReview, ViolationWindow and AbandonAfter must be positive.");
+        }
+
+        if (!string.IsNullOrEmpty(options.Adapter))
+        {
+            switch (options.Scanner)
+            {
+                case UploadOptions.FakeAdapter:
+                    break;
+                case UploadOptions.DefenderScanner when options.Adapter == UploadOptions.AzureAdapter:
+                    if (options.MaxFileBytes > UploadOptions.DefenderMaxBytes)
+                    {
+                        failures.Add("Uploads:MaxFileBytes can't exceed 50 GB, the most Defender for Storage scans.");
+                    }
+
+                    break;
+                default:
+                    failures.Add("Uploads:Scanner must be 'Defender' (with the Azure adapter) or 'Fake'. Nothing is promoted unscanned.");
+                    break;
+            }
+        }
+
+        if (options.ScanTimeout <= TimeSpan.Zero || options.PipelineEvery <= TimeSpan.Zero)
+        {
+            failures.Add("Uploads:ScanTimeout and PipelineEvery must be positive.");
         }
 
         switch (options.Adapter)

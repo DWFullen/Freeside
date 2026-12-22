@@ -1,6 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
-using Freeside.Core.Messaging;
 using Freeside.Core.Persistence;
 using Freeside.Core.Uploads;
 using Microsoft.EntityFrameworkCore;
@@ -11,22 +9,20 @@ namespace Freeside.Infrastructure.Uploads;
 
 /// <summary>
 /// The first check on a committed upload (#105; project.md §5): reads it once from quarantine to
-/// hash it and find its type by content, then applies the OS allowlist and the size limits. A
-/// pass moves it to <see cref="UploadState.Scanning"/>; a failure rejects it with a reason the
+/// hash it and find its type by content, then applies the OS allowlist and the size limits. Runs
+/// only once the last write grant has expired, so the bytes can't change after. A pass moves it to
+/// <see cref="UploadState.Scanning"/>; a failure rejects it with a reason the
 /// developer can act on, deletes the blob, and counts towards review.
 /// </summary>
 public sealed class UploadChecks(
     FreesideDbContext db,
     IUnitOfWork unitOfWork,
-    IOutbox outbox,
     BuildUploads uploads,
     UploadReviews reviews,
     IServiceProvider services,
     IOptionsMonitor<UploadOptions> options,
     TimeProvider time)
 {
-    public const string CheckedMessageType = "build-upload.checked";
-
     public async Task CheckAsync(Guid uploadId, CancellationToken cancellationToken = default)
     {
         var upload = await db.BuildUploads.SingleOrDefaultAsync(u => u.Id == uploadId, cancellationToken).ConfigureAwait(false);
@@ -36,11 +32,24 @@ public sealed class UploadChecks(
             return;
         }
 
+        if (time.GetUtcNow() < upload.WritableUntil)
+        {
+            // A write grant is still live, so the bytes could change: check them once it isn't.
+            return;
+        }
+
         var settings = options.CurrentValue;
         FileFacts facts;
-        await using (var stream = await store.OpenReadAsync(upload.BlobName, cancellationToken).ConfigureAwait(false))
+        try
         {
+            await using var stream = await store.OpenReadAsync(upload.BlobName, cancellationToken).ConfigureAwait(false);
             facts = await ReadAsync(stream, settings.MaxFileBytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (FileNotFoundException)
+        {
+            // Gone from quarantine (removed by the scanner, or lost): nothing to check, so fail closed.
+            await uploads.RejectAsync(upload, "The file is no longer in quarantine. Please upload it again.", "system", cancellationToken: cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         var problem =
@@ -64,7 +73,6 @@ public sealed class UploadChecks(
                 upload.MarkChecked(facts.Sha256, facts.Kind!, time.GetUtcNow());
                 await services.GetRequiredService<Core.Ledger.ILedgerWriter>()
                     .AppendAsync(uploads.Entry(upload, "build-upload.state", UploadState.Uploaded, $"{FileTypes.Describe(facts.Kind)}, sha256 {facts.Sha256}", "system"), ct).ConfigureAwait(false);
-                outbox.Add(CheckedMessageType, JsonSerializer.Serialize(new BuildUploads.Uploaded(upload.Id)), $"upload-{upload.Id:N}");
             },
             cancellationToken).ConfigureAwait(false);
     }
@@ -117,17 +125,4 @@ public sealed class UploadChecks(
     }
 
     internal sealed record FileFacts(long Size, string Sha256, string? Kind);
-}
-
-/// <summary>Runs <see cref="UploadChecks"/> when an upload is committed.</summary>
-internal sealed class UploadCheckHandler(UploadChecks checks) : IOutboxHandler
-{
-    public string MessageType => BuildUploads.UploadedMessageType;
-
-    public Task HandleAsync(WorkItem message, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-        var uploaded = JsonSerializer.Deserialize<BuildUploads.Uploaded>(message.Payload) ?? throw new InvalidOperationException("Empty upload message.");
-        return checks.CheckAsync(uploaded.UploadId, cancellationToken);
-    }
 }

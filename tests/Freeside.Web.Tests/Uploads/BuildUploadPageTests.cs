@@ -21,6 +21,7 @@ public sealed class BuildUploadPageTests(AuthServices services)
     private static readonly Dictionary<string, string?> _settings = new()
     {
         ["Uploads:Adapter"] = "Fake",
+        ["Uploads:Scanner"] = "Fake",
         ["Uploads:BlockSize"] = _block.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["Uploads:MaxFileBytes"] = "1073741824",
         ["Uploads:FakeRoot"] = Path.Combine(Path.GetTempPath(), "freeside-quarantine-tests"),

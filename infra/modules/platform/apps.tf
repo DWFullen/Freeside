@@ -38,6 +38,7 @@ locals {
   apps_enabled = var.images.web != "" && var.images.worker != "" && var.images.tor != ""
 
   bitcoin_network = var.environment == "prod" ? "mainnet" : "signet"
+  r2_ready        = contains(var.secrets_ready, "r2-access-key-id") && contains(var.secrets_ready, "r2-secret-access-key")
 
   # Each app connects to Postgres as its own Entra principal, named after its
   # identity; the migration job (PR 10) creates those roles.
@@ -49,9 +50,15 @@ locals {
     Btcpay__SocksProxy                        = "socks5://127.0.0.1:9050"
     Auth__PublicOrigin                        = "https://${var.settings.public_host}"
     Auth__Passkeys__ServerDomain              = var.settings.public_host
+    Uploads__Adapter                          = "Azure"
+    Uploads__Scanner                          = "Defender"
     Uploads__Azure__ServiceUri                = module.quarantine.resource.primary_blob_endpoint
     APPLICATIONINSIGHTS_AUTHENTICATION_STRING = "Authorization=AAD"
-  }, { for i, id in var.operator_account_ids : "Operators__AccountIds__${i}" => id }, var.app_settings)
+    },
+    # R2 turns on only once both read-credential secrets exist; until then
+    # downloads fail closed.
+    { for k, v in { Artifacts__Adapter = "R2" } : k => v if local.r2_ready },
+  { for i, id in var.operator_account_ids : "Operators__AccountIds__${i}" => id }, var.app_settings)
 
   app_settings = {
     web = merge(local.common_settings, {

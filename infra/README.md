@@ -8,6 +8,7 @@ or, for `bootstrap`, on the operator's own machine.
 |---|---|---|
 | [`bootstrap/`](bootstrap/README.md) | State storage, environment resource groups, CI identities, ops Key Vault | The operator, once |
 | `envs/dev`, `envs/uat`, `envs/prod` | Each environment: `modules/platform` (network, monitoring, Key Vault and keys, registry, Postgres, budget; #36), then Container Apps and Front Door (#37) | CI: plan on PRs (dev) and main, apply on main through GitHub Environments |
+| `modules/artifacts` | The R2 builds bucket: CORS, abort-multipart-only lifecycle, bucket lock (#39) | Not a root |
 | `modules/platform` | Shared configuration called by every environment root. Environment differences live in each root's `locals`, never in `.tfvars` | Not a root |
 
 ## Checks on every pull request
@@ -50,6 +51,8 @@ deviation is listed here with its reason.
 | all envs | Quarantine storage | Public endpoint (Entra only, shared keys off, user-delegation SAS) | Developers' browsers upload straight to it with a short-lived SAS (#104). CORS allows `PUT` from the site's own origin only |
 | all envs | Quarantine storage | No blob versioning, 7-day soft delete | Quarantined uploads are transient. Promoted builds live in R2 under content-addressed paths |
 | all envs | Worker identity | Storage Blob Data Owner on the quarantine container | It reads Defender's scan verdict, a blob index tag, which only the Owner data role includes. Scoped to that one container |
+| dev, uat | R2 bucket lock | Objects under `sha256/` locked for 30 days, not indefinitely | So test buckets can be emptied. Prod locks them indefinitely (#108, P3) |
+| all envs | R2 S3 credentials | Created by the operator in the Cloudflare dashboard, not by Terraform | Their secret is derived from the token value and would land in state (ADR 0012 rule 5) |
 | all envs | NSGs | Outbound Internet TCP 443 and 587 allowed from the apps subnet | The app calls Strike, Nostr relays, developers' NIP-05 hosts, R2 and the mail provider, and Tor uses guards on 443 only (PR 8c). Everything else is denied |
 
 ## Keys the providers read back

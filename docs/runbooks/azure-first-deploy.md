@@ -38,10 +38,18 @@ required reviewers (yourself) on `uat` and `prod`.
 
 ## 5. Cloudflare (#44)
 
-As #39 describes: the account ID as a GitHub variable, then per environment a
-read token and a write token stored in the ops Key Vault as
-`cloudflare-api-token-<env>-read` and `-write`, then
-`terraform apply -var=ops_secrets_ready=true` in `infra/bootstrap`.
+1. Set the account ID as the GitHub variable `CLOUDFLARE_ACCOUNT_ID`.
+2. Per environment, create two account API tokens with **Workers R2 Storage**
+   permission only: Read (plan) and Edit (apply). Store them in the ops Key
+   Vault as `cloudflare-api-token-<env>-read` and `-write`.
+3. In `infra/bootstrap`: `terraform apply -var=ops_secrets_ready=true`, so
+   each CI identity can read its one token.
+4. After the first apply has created the bucket (step 6), create two R2 API
+   tokens per environment in the Cloudflare dashboard (R2 → Manage API
+   tokens), each limited to the bucket `freeside-<env>-builds`:
+   - Object Read only → app Key Vault `r2-access-key-id`, `r2-secret-access-key`;
+   - Object Read & Write → `r2-write-access-key-id`, `r2-write-secret-access-key` (worker only).
+   Set them as in step 8.
 
 ## 6. First environment apply
 

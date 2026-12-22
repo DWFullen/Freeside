@@ -40,6 +40,9 @@ public sealed class IndexModel(
 
     public string? Email { get; private set; }
 
+    /// <summary>The account's ID. Not a secret; an operator copies it into <c>OPERATOR_ACCOUNT_IDS_&lt;ENV&gt;</c>.</summary>
+    public Guid AccountId { get; private set; }
+
     public IReadOnlyList<UserPasskeyInfo> Passkeys { get; private set; } = [];
 
     /// <summary>Developers need a passkey for payout changes (P4, #75).</summary>
@@ -221,6 +224,7 @@ public sealed class IndexModel(
         if (user is not null)
         {
             Email = user.Email;
+            AccountId = user.Id;
             Passkeys = [.. await users.GetPasskeysAsync(user)];
             IsDeveloper = await titles.DeveloperAsync(user.Id, HttpContext.RequestAborted) is not null;
         }

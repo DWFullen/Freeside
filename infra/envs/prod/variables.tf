@@ -39,7 +39,7 @@ variable "secrets_ready" {
 }
 
 variable "operator_account_ids" {
-  description = "PLACEHOLDER(operator-accounts): operator account IDs (variable OPERATOR_ACCOUNT_IDS, a JSON list)."
+  description = "PLACEHOLDER(operator-accounts): operator account IDs (variable OPERATOR_ACCOUNT_IDS_PROD, a JSON list)."
   type        = list(string)
   default     = []
 }

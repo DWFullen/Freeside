@@ -46,6 +46,9 @@ public sealed class AccountSettingsTests(AuthServices services)
         var page = await client.GetStringAsync(_account, Ct);
         Assert.DoesNotContain("data-testid=\"add-second\"", page, StringComparison.Ordinal);
 
+        // The operator setup (step 13) copies this into OPERATOR_ACCOUNT_IDS_<ENV>.
+        Assert.Contains($"<code data-testid=\"account-id\">{accountId:D}</code>", page, StringComparison.Ordinal);
+
         using (var removed = await PostAsync(client, "RemoveEmail"))
         {
             Assert.Equal(HttpStatusCode.Redirect, removed.StatusCode);

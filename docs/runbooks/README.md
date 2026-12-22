@@ -8,6 +8,7 @@
 | [stuck-invoice.md](stuck-invoice.md) | An invoice that won't settle, or an order in review |
 | [missed-webhooks.md](missed-webhooks.md) | Webhook rejections, inbox lag, Dead inbox rows, replay |
 | [btcpay-restore.md](btcpay-restore.md) | The node or BTCPay's data is lost |
+| [restore-drills.md](restore-drills.md) | The app database and BTCPay restore drills, and their log |
 | [wallet-restore.md](wallet-restore.md) | Restoring a wallet, and the gap limit |
 | [secret-compromise.md](secret-compromise.md) | A key or secret may be exposed: rotation for each one |
 | [artifact-rollback.md](artifact-rollback.md) | A bad or malicious build was published |

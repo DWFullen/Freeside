@@ -110,3 +110,13 @@ output "migrate_job_name" {
   description = "The migrate job's name (az containerapp job start), or null before the first image build."
   value       = local.apps_enabled ? module.migrate_job["migrate"].container_app_job_name : null
 }
+
+output "restore_check_job_name" {
+  description = "The restore drill's check job (#124), started by db-restore-drill.yml."
+  value       = local.apps_enabled ? module.restore_check_job["restore-check"].container_app_job_name : null
+}
+
+output "drill_server_name" {
+  description = "The fixed name of the drill's temporary restored server (#124). Not a secret."
+  value       = local.drill_server_name
+}

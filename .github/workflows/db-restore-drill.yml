@@ -1,0 +1,52 @@
+name: Database restore drill
+
+# The app database restore drill (#124; AGENTS.md §7.5). Started by hand by the
+# operator, and gated by the environment's GitHub Environment approval, because
+# it creates a temporary Postgres server (a few hours of compute, billed) and
+# deletes it at the end. See docs/runbooks/restore-drills.md.
+#
+# Needs the restore-check job, which Terraform creates once images are deployed.
+# Prints names and timings only; the check's output is in Log Analytics.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to drill
+        type: choice
+        options: [dev, uat, prod]
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-restore-drill-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    name: drill (${{ inputs.environment }})
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sign in to Azure
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ inputs.environment == 'dev' && vars.AZURE_CLIENT_ID_DEV_APPLY || inputs.environment == 'uat' && vars.AZURE_CLIENT_ID_UAT_APPLY || vars.AZURE_CLIENT_ID_PROD_APPLY }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Drill
+        env:
+          DRILL_ENVIRONMENT: ${{ inputs.environment }}
+        run: tools/drills/db-restore-drill.sh "$DRILL_ENVIRONMENT"

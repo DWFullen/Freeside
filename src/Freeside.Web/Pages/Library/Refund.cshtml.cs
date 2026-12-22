@@ -1,5 +1,3 @@
-using System.Security.Claims;
-using Freeside.Core.Orders;
 using Freeside.Infrastructure.Refunds;
 using Freeside.Web.Accounts;
 using Freeside.Web.Library;
@@ -38,7 +36,7 @@ public sealed class RefundModel(RefundRequests refunds, RefundExecution executio
     {
         try
         {
-            await refunds.RequestAsync(Holders(), Id, Destination, Note, HttpContext.RequestAborted);
+            await refunds.RequestAsync(await BuyerHolders.ResolveAsync(HttpContext), Id, Destination, Note, HttpContext.RequestAborted);
             Requested = true;
         }
         catch (RefundRefusedException ex)
@@ -51,11 +49,11 @@ public sealed class RefundModel(RefundRequests refunds, RefundExecution executio
 
     /// <summary>The buyer says the refund arrived (#118).</summary>
     public Task<IActionResult> OnPostReceivedAsync(Guid request) =>
-        ActAsync(() => execution.ConfirmReceivedAsync(Holders(), request, HttpContext.RequestAborted));
+        ActAsync(async () => await execution.ConfirmReceivedAsync(await BuyerHolders.ResolveAsync(HttpContext), request, HttpContext.RequestAborted));
 
     /// <summary>The buyer says it didn't. An operator looks into it.</summary>
     public Task<IActionResult> OnPostNotReceivedAsync(Guid request) =>
-        ActAsync(() => execution.DisputeAsync(Holders(), request, HttpContext.RequestAborted));
+        ActAsync(async () => await execution.DisputeAsync(await BuyerHolders.ResolveAsync(HttpContext), request, HttpContext.RequestAborted));
 
     private async Task<IActionResult> ActAsync(Func<Task> act)
     {
@@ -77,23 +75,12 @@ public sealed class RefundModel(RefundRequests refunds, RefundExecution executio
 
     private async Task<bool> LoadAsync()
     {
-        if (await refunds.OfferAsync(Holders(), Id, HttpContext.RequestAborted) is not { } offer)
+        if (await refunds.OfferAsync(await BuyerHolders.ResolveAsync(HttpContext), Id, HttpContext.RequestAborted) is not { } offer)
         {
             return false;
         }
 
         Offer = offer;
         return true;
-    }
-
-    private List<EntitlementHolder> Holders()
-    {
-        var holders = GuestLibraryCookie.Get(HttpContext).ToList();
-        if (Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var accountId))
-        {
-            holders.Add(EntitlementHolder.ForAccount(accountId));
-        }
-
-        return holders;
     }
 }

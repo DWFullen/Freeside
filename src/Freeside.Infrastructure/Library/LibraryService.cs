@@ -28,9 +28,9 @@ public sealed class LibraryService(FreesideDbContext db)
             return [];
         }
 
-        if (holders.Count > MaxHolders + 1)
+        if (holders.Count > ClaimCodes.MaxHolders + 1)
         {
-            throw new ArgumentException($"At most {MaxHolders + 1} holders.", nameof(holders));
+            throw new ArgumentException($"At most {ClaimCodes.MaxHolders + 1} holders.", nameof(holders));
         }
 
         var accounts = holders.Where(h => h.Kind == HolderKind.Account).Select(h => h.Id).ToList();
@@ -70,12 +70,5 @@ public sealed class LibraryService(FreesideDbContext db)
                 // A bought copy, for the refund link (#117). Free claims have nothing to refund.
                 g.Where(o => o.OrderId != null && o.Status == EntitlementStatus.Active).Select(o => (Guid?)o.Id).FirstOrDefault()))
             .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)];
-    }
-
-    /// <summary>Whether a claim code belongs to any order, so a guest can open its library.</summary>
-    public Task<bool> IsKnownClaimAsync(EntitlementHolder holder, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(holder);
-        return db.Orders.AsNoTracking().AnyAsync(o => o.HolderKind == holder.Kind && o.HolderId == holder.Id, cancellationToken);
     }
 }

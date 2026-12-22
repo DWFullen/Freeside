@@ -11,6 +11,19 @@
   <p role="alert" data-testid="error">@Model.Error</p>
 }
 
+@if (Model.Notice is not null)
+{
+  <p role="status" data-testid="notice">@Model.Notice</p>
+}
+@if (Model.NewCode is not null)
+{
+  <section role="status" data-testid="new-code">
+    <h2>Your new claim code</h2>
+    <p>The old code no longer works. Save this one now: it is shown only once.</p>
+    <p><code class="wrap" data-testid="new-claim-code">@Model.NewCode</code></p>
+  </section>
+}
+
 @if (Model.Titles.Count == 0)
 {
   <p data-testid="empty">@(Model.SignedIn || Model.GuestClaims > 0 ? "Nothing here yet. Purchases appear once their payment is confirmed." : "Sign in, or enter a claim code from a purchase, to see your titles.")</p>
@@ -70,12 +83,38 @@
   </section>
 }
 
-<h2>Bought without signing in?</h2>
+@if (Model.SignedIn)
+{
+  <h2>Add a purchase made without signing in</h2>
+  <p>Enter its claim code to add it to this account. From then on any way you sign in opens it, and the code stops working on its own.</p>
+  @if (Model.GuestClaims > 0)
+  {
+    <form method="post" asp-page-handler="Attach">
+      <button type="submit" data-testid="attach">Add the @Model.GuestClaims claim code(s) opened on this device</button>
+    </form>
+  }
+}
+else
+{
+  <h2>Bought without signing in?</h2>
+  <p>Enter the claim code from your purchase. To keep your purchases if you lose the code, sign in or create an account and add the code to it.</p>
+}
 <form method="post" asp-page-handler="Claim">
   <label for="ClaimCode">Claim code</label>
   <input id="ClaimCode" name="ClaimCode" autocomplete="off" spellcheck="false" required>
-  <button type="submit">Open</button>
+  <button type="submit">@(Model.SignedIn ? "Add to account" : "Open")</button>
 </form>
+@if (!Model.SignedIn)
+{
+  <details>
+    <summary>Think someone else has your claim code?</summary>
+    <form method="post" asp-page-handler="Replace">
+      <label for="ReplaceCode">Claim code to replace</label>
+      <input id="ReplaceCode" name="ClaimCode" autocomplete="off" spellcheck="false" required>
+      <button type="submit" data-testid="replace">Replace with a new code</button>
+    </form>
+  </details>
+}
 @if (Model.GuestClaims > 0)
 {
   <form method="post" asp-page-handler="Forget">

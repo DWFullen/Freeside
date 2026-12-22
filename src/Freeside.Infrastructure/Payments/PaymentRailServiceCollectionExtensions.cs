@@ -128,6 +128,7 @@ public static class PaymentRailServiceCollectionExtensions
         services.TryAddScoped<Refunds.RefundSla>();
         services.TryAddScoped<Checkout.FreeClaimService>();
         services.TryAddScoped<Library.LibraryService>();
+        services.TryAddScoped<Library.ClaimCodes>();
         if (configuration[$"{PaymentOptions.SectionName}:PayoutPlanAdapter"] == StrikeOptions.FakeAdapter)
         {
             services.AddFake<IPayoutPlanSource, Checkout.UnsignedPayoutPlans>();

@@ -11,7 +11,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Freeside.Web.Tests.Tax;
 
-/// <summary>Sales per buyer state for nexus thresholds (#116): paid orders only, by declared state, alerts once per level.</summary>
+/// <summary>
+/// Sales per buyer state for nexus thresholds (#116): paid orders only, by declared state, alerts
+/// once per level. The database is shared, so no other test may buy from WY or VT.
+/// </summary>
 [Collection(nameof(AuthServicesGroup))]
 public sealed class SalesTaxReportTests(AuthServices services)
 {

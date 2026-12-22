@@ -41,6 +41,7 @@ public static class WorkerServices
         services.AddFreesideRefundWorker();
         services.AddFreesideReceipts(configuration, worker: true);
         services.AddFreesideSalesTaxReport(worker: true);
+        services.AddFreesideReconciliation(worker: true);
         services.AddHostedService<StartupLogger>();
         return services;
     }

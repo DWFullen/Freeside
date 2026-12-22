@@ -83,6 +83,20 @@ public sealed partial class BuildUploads(
             throw new UploadRefusedException($"A build file can be at most {Gib(settings.MaxFileBytes)}.");
         }
 
+        if (await services.GetRequiredService<UploadReviews>().IsOpenAsync(developer.Id, cancellationToken).ConfigureAwait(false))
+        {
+            throw new UploadRefusedException("Your uploads are paused for review after repeated rejections. We'll be in touch; existing builds are unaffected.");
+        }
+
+        var versionBytes = await db.Builds.AsNoTracking().Where(b => b.TitleId == titleId && b.Version == version).SumAsync(b => (long?)b.SizeBytes, cancellationToken).ConfigureAwait(false) ?? 0;
+        versionBytes += await db.BuildUploads.AsNoTracking()
+            .Where(u => u.TitleId == titleId && u.Version == version && u.State != UploadState.Rejected && u.State != UploadState.Promoted)
+            .SumAsync(u => (long?)u.DeclaredSize, cancellationToken).ConfigureAwait(false) ?? 0;
+        if (versionBytes + size > settings.MaxVersionBytes)
+        {
+            throw new UploadRefusedException($"Version {version} can hold at most {Gib(settings.MaxVersionBytes)} across all its operating systems; this file would take it over.");
+        }
+
         if (await db.Builds.AsNoTracking().AnyAsync(b => b.TitleId == titleId && b.Os == os && b.Version == version, cancellationToken).ConfigureAwait(false)
             || await db.BuildUploads.AsNoTracking().AnyAsync(u => u.TitleId == titleId && u.Os == os && u.Version == version && u.State != UploadState.Rejected, cancellationToken).ConfigureAwait(false))
         {
@@ -194,7 +208,7 @@ public sealed partial class BuildUploads(
         var stale = await db.BuildUploads.Where(u => u.State == UploadState.Pending && u.UpdatedAt < cutoff).ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var upload in stale)
         {
-            await RejectAsync(upload, "The upload wasn't finished in time.", "system", cancellationToken).ConfigureAwait(false);
+            await RejectAsync(upload, "The upload wasn't finished in time.", "system", cancellationToken: cancellationToken).ConfigureAwait(false);
             await store.DeleteAsync(upload.BlobName, cancellationToken).ConfigureAwait(false);
         }
 
@@ -202,14 +216,14 @@ public sealed partial class BuildUploads(
     }
 
     /// <summary>Rejects an upload that isn't final, with a ledger row. Used by every later check (#105 to #107).</summary>
-    public Task RejectAsync(BuildUpload upload, string reason, string actor, CancellationToken cancellationToken = default)
+    public Task RejectAsync(BuildUpload upload, string reason, string actor, bool violation = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(upload);
         var previous = upload.State;
         return unitOfWork.ExecuteAsync(
             async ct =>
             {
-                upload.Reject(reason, time.GetUtcNow());
+                upload.Reject(reason, time.GetUtcNow(), violation);
                 await ledger.AppendAsync(Entry(upload, "build-upload.state", previous, upload.RejectReason, actor), ct).ConfigureAwait(false);
                 LogRejected(logger, upload.Id, upload.RejectReason!);
             },

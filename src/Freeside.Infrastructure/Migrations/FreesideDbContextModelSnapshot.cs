@@ -775,6 +775,10 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("version");
 
+                    b.Property<bool>("Violation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("violation");
+
                     b.HasKey("Id")
                         .HasName("pk_build_uploads");
 
@@ -807,6 +811,8 @@ namespace Freeside.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_build_uploads_size", "declared_size > 0");
 
                             t.HasCheckConstraint("ck_build_uploads_state", "state IN ('Pending', 'Uploaded', 'Scanning', 'Verified', 'Promoted', 'Rejected')");
+
+                            t.HasCheckConstraint("ck_build_uploads_violation", "NOT violation OR state = 'Rejected'");
                         });
                 });
 

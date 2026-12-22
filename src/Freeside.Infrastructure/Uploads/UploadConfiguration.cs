@@ -16,6 +16,7 @@ internal sealed class BuildUploadConfiguration : IEntityTypeConfiguration<BuildU
             t.HasCheckConstraint("ck_build_uploads_sha256", "sha256 IS NULL OR sha256 ~ '^[0-9a-f]{64}$'");
             t.HasCheckConstraint("ck_build_uploads_rejected", "(state = 'Rejected') = (reject_reason IS NOT NULL)");
             t.HasCheckConstraint("ck_build_uploads_promoted", "(state = 'Promoted') = (build_id IS NOT NULL)");
+            t.HasCheckConstraint("ck_build_uploads_violation", "NOT violation OR state = 'Rejected'");
         });
         entity.HasKey(u => u.Id);
         entity.Property(u => u.Id).ValueGeneratedNever();

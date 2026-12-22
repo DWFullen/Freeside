@@ -16,6 +16,17 @@ public sealed class ImagePinTests
         Assert.Equal(PostgresFixture.Image, image);
     }
 
+    [Fact]
+    public void The_BTCPay_connection_check_expects_the_regtest_stack_version()
+    {
+        var compose = File.ReadAllText(Path.Combine(RepoRoot(), "tools", "regtest", "compose.yml"));
+
+        Assert.Contains(
+            "image: btcpayserver/btcpayserver:" + Freeside.Infrastructure.Payments.Btcpay.BtcpayConnectionCheck.ExpectedServerVersion + "@sha256:",
+            compose,
+            StringComparison.Ordinal);
+    }
+
     private static string RepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)

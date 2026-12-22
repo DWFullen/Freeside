@@ -15,7 +15,7 @@ internal static partial class BtcpayWebhookEndpoint
     /// <summary>The inbox's limit. BTCPay's invoice events are a few kilobytes.</summary>
     public const int MaxBodyBytes = 1_000_000;
 
-    public const string Route = "/webhooks/btcpay/{storeId}";
+    public const string Route = BtcpayWebhook.RouteTemplate;
 
     // The inbox's column limits (PR 5); anything longer isn't a BTCPay event.
     private const int _maxKeyLength = 200;
@@ -61,6 +61,14 @@ internal static partial class BtcpayWebhookEndpoint
         {
             LogRejected(logger, storeId, "not a webhook event for this store");
             return Results.BadRequest();
+        }
+
+        // A test delivery from BTCPay (the connection check, #38, or the BTCPay UI): acknowledged,
+        // never queued, because there is no such invoice to re-fetch.
+        if (envelope.InvoiceId?.StartsWith(BtcpayWebhook.TestInvoicePrefix, StringComparison.Ordinal) == true)
+        {
+            LogAccepted(logger, envelope.DeliveryId, envelope.Type, null, "test delivery, not queued");
+            return Results.Ok();
         }
 
         if (!envelope.IsInvoiceEvent)

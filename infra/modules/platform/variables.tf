@@ -104,3 +104,14 @@ variable "operator_account_ids" {
   type        = list(string)
   default     = []
 }
+
+variable "btcpay_platform_store_id" {
+  description = "PLACEHOLDER(btcpay-platform-store-id): the platform store's ID on the environment's BTCPay. Not a secret. Empty until the node exists."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9]{0,64}$", var.btcpay_platform_store_id))
+    error_message = "A BTCPay store ID is letters and digits only."
+  }
+}

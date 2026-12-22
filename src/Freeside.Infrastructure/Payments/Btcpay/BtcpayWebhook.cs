@@ -57,6 +57,14 @@ public static class BtcpayWebhook
     }
 
     /// <summary>Null when the body isn't a webhook event.</summary>
+    /// <summary>The app's webhook route; each store's webhook in BTCPay points at it.</summary>
+    public const string RouteTemplate = "/webhooks/btcpay/{storeId}";
+
+    /// <summary>BTCPay's test deliveries carry an invoice ID like <c>__test__&lt;guid&gt;__test__</c>.</summary>
+    public const string TestInvoicePrefix = "__test__";
+
+    public static string RoutePathFor(string storeId) => RouteTemplate.Replace("{storeId}", Uri.EscapeDataString(storeId), StringComparison.Ordinal);
+
     public static BtcpayWebhookEnvelope? Parse(ReadOnlySpan<byte> body)
     {
         try

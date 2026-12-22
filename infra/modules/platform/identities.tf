@@ -30,7 +30,12 @@ locals {
     "r2-write-secret-access-key"     = { setting = "Artifacts__R2__WriteSecretAccessKey", apps = ["worker"] }
   }
 
-  ready_secrets = { for name, s in local.app_secrets : name => s if contains(var.secrets_ready, name) }
+  # The platform store's webhook secret needs its store ID beside it, or the
+  # app's options check refuses to start (Btcpay:Stores:0:StoreId).
+  ready_secrets = {
+    for name, s in local.app_secrets : name => s
+    if contains(var.secrets_ready, name) && (name != "btcpay-webhook-secret-platform" || local.btcpay_store_ready)
+  }
 
   secret_grants = merge([
     for name, s in local.ready_secrets : {

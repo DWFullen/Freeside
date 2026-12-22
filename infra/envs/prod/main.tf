@@ -72,6 +72,7 @@ module "platform" {
   images                   = var.images
   secrets_ready            = var.secrets_ready
   operator_account_ids     = var.operator_account_ids
+  btcpay_platform_store_id = var.btcpay_platform_store_id
   app_settings = {
     Artifacts__R2__Endpoint = module.artifacts.s3_endpoint
     Artifacts__R2__Bucket   = module.artifacts.bucket

@@ -61,6 +61,15 @@ public sealed partial class PayoutConfigs(
     public const string Unfrozen = "payout.unfrozen";
     public const string Accepted = "payout.config-accepted";
     public const string VerificationFailed = "payout.verification-failed";
+    public const string ChangeCancelled = "payout.change-cancelled";
+    public const string ChangesLocked = "payout.changes-locked";
+    public const string ChangesUnlocked = "payout.changes-unlocked";
+    public const string ChangePendingMessageType = "payout.change-pending";
+
+    private const string _cancelPurpose = "Freeside.Payouts.CancelChange.v1";
+
+    /// <summary>The notice for a payout change waiting out its delay (#86; payments.md §3.4 step 4).</summary>
+    public sealed record ChangePending(Guid DeveloperId, string EventId, long Seq, DateTimeOffset NotBefore, string CancelUrl);
 
     private const string _payloadPurpose = "Freeside.Payouts.SignedConfig.v1";
 
@@ -107,7 +116,7 @@ public sealed partial class PayoutConfigs(
             throw new PayoutConfigRejectedException(ex.Message, ex);
         }
 
-        if (await FrozenAsync(developerId, cancellationToken).ConfigureAwait(false))
+        if (await FrozenAsync(developerId, cancellationToken).ConfigureAwait(false) || await ChangesLockedAsync(developerId, cancellationToken).ConfigureAwait(false))
         {
             throw new PayoutConfigRejectedException("Payout changes are locked pending a review.");
         }
@@ -168,6 +177,12 @@ public sealed partial class PayoutConfigs(
                         CorrelationId = correlationId,
                     });
                     await ledger.AppendAsync(Entry(developerId, Accepted, $"seq {payload.Seq}", $"event {commitment.Id}, active from {notBefore:O}", correlationId), ct).ConfigureAwait(false);
+                    if (latest is not null)
+                    {
+                        // Every verified channel gets a notice with a cancel link (§3.4 step 4). The link only cancels.
+                        var outbox = (Core.Messaging.IOutbox)services.GetService(typeof(Core.Messaging.IOutbox))!;
+                        outbox.Add(ChangePendingMessageType, System.Text.Json.JsonSerializer.Serialize(new ChangePending(developerId, commitment.Id, payload.Seq, notBefore, CancelUrl(developerId, commitment.Id))), correlationId);
+                    }
                 },
                 cancellationToken).ConfigureAwait(false);
         }
@@ -248,8 +263,9 @@ public sealed partial class PayoutConfigs(
         var configs = await db.PayoutConfigs.AsNoTracking().Where(c => c.DeveloperId == developerId).OrderBy(c => c.Seq)
             .Select(c => new { c.EventId, c.EventJson, c.NotBefore }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
-        var active = configs.LastOrDefault(c => c.NotBefore <= now);
-        var pending = configs.LastOrDefault(c => c.NotBefore > now);
+        var cancelled = await CancelledAsync(developerId, cancellationToken).ConfigureAwait(false);
+        var active = configs.LastOrDefault(c => c.NotBefore <= now && !cancelled.Contains(c.EventId));
+        var pending = configs.LastOrDefault(c => c.NotBefore > now && !cancelled.Contains(c.EventId));
         return new PayoutTransparency(binding?.Nip05, binding?.PubKey, binding?.CreatedAt, active?.EventJson, pending?.EventJson,
             [.. configs.Select(c => c.EventId)], await FrozenAsync(developerId, cancellationToken).ConfigureAwait(false));
     }
@@ -258,8 +274,9 @@ public sealed partial class PayoutConfigs(
     {
         // Step 1: the active config is computed: the highest seq whose not_before has passed.
         var now = time.GetUtcNow();
+        var cancelled = await CancelledAsync(developerId, cancellationToken).ConfigureAwait(false);
         var record = await db.PayoutConfigs.AsNoTracking()
-            .Where(c => c.DeveloperId == developerId && c.NotBefore <= now)
+            .Where(c => c.DeveloperId == developerId && c.NotBefore <= now && !cancelled.Contains(c.EventId))
             .OrderByDescending(c => c.Seq)
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (record is null)
@@ -428,6 +445,87 @@ public sealed partial class PayoutConfigs(
         _ => "The config was refused.",
     };
 
+    /// <summary>
+    /// Cancels a change still waiting out its delay (#86; payments.md §3.4 step 5). Needs a passkey
+    /// step-up or the cancel link, never the Nostr key, which may be what was stolen. Cancelling
+    /// also locks further changes until an operator reviews them. Returns false when there was
+    /// nothing pending to cancel.
+    /// </summary>
+    public async Task<bool> CancelPendingAsync(Guid developerId, string eventId, string actor, string correlationId, CancellationToken cancellationToken = default)
+    {
+        var now = time.GetUtcNow();
+        var cancelled = await CancelledAsync(developerId, cancellationToken).ConfigureAwait(false);
+        var pending = await db.PayoutConfigs.AsNoTracking()
+            .AnyAsync(c => c.DeveloperId == developerId && c.EventId == eventId && c.NotBefore > now, cancellationToken).ConfigureAwait(false);
+        if (!pending || cancelled.Contains(eventId))
+        {
+            return false;
+        }
+
+        await unitOfWork.ExecuteAsync(
+            async ct =>
+            {
+                await ledger.AppendAsync(Entry(developerId, ChangeCancelled, eventId, "cancelled before it took effect", correlationId, actor), ct).ConfigureAwait(false);
+                if (!await ChangesLockedAsync(developerId, ct).ConfigureAwait(false))
+                {
+                    await ledger.AppendAsync(Entry(developerId, ChangesLocked, null, $"change {eventId} cancelled", correlationId, actor), ct).ConfigureAwait(false);
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+        LogCancelled(logger, developerId, eventId, actor);
+        return true;
+    }
+
+    /// <summary>The developer and event a cancel link names, or null when it's forged.</summary>
+    public (Guid DeveloperId, string EventId)? ReadCancelToken(string? token)
+    {
+        try
+        {
+            var value = dataProtection.CreateProtector(_cancelPurpose).Unprotect(token ?? "");
+            var dot = value.IndexOf('.', StringComparison.Ordinal);
+            return dot > 0 && Guid.TryParseExact(value[..dot], "N", out var developerId) ? (developerId, value[(dot + 1)..]) : null;
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Lifts the lock a cancellation set, after a person reviewed it.</summary>
+    public async Task UnlockChangesAsync(Guid developerId, string operatorId, string reason, CancellationToken cancellationToken = default)
+    {
+        if (await ChangesLockedAsync(developerId, cancellationToken).ConfigureAwait(false))
+        {
+            await ledger.AppendAsync(Entry(developerId, ChangesUnlocked, null, reason, $"payout-unlock-{Guid.NewGuid():N}", operatorId), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<bool> ChangesLockedAsync(Guid developerId, CancellationToken cancellationToken = default)
+    {
+        var subject = developerId.ToString("D");
+        var last = await db.LedgerEntries.AsNoTracking()
+            .Where(e => e.SubjectType == SubjectType && e.SubjectId == subject && (e.EntryType == ChangesLocked || e.EntryType == ChangesUnlocked))
+            .OrderByDescending(e => e.Id).Select(e => e.EntryType)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return last == ChangesLocked;
+    }
+
+    private Task<List<string>> CancelledAsync(Guid developerId, CancellationToken cancellationToken)
+    {
+        var subject = developerId.ToString("D");
+        return db.LedgerEntries.AsNoTracking()
+            .Where(e => e.SubjectType == SubjectType && e.SubjectId == subject && e.EntryType == ChangeCancelled && e.NextState != null)
+            .Select(e => e.NextState!)
+            .ToListAsync(cancellationToken);
+    }
+
+    private string CancelUrl(Guid developerId, string eventId)
+    {
+        // No expiry in the token: cancelling only works while the change is pending, which CancelPendingAsync checks.
+        var token = dataProtection.CreateProtector(_cancelPurpose).Protect($"{developerId:N}.{eventId}");
+        return $"https://{options.CurrentValue.Host}/payouts/cancel?t={Uri.EscapeDataString(token)}";
+    }
+
     private LedgerEntry Entry(Guid developerId, string entryType, string? nextState, string? reason, string correlationId, string actor = "system") => new()
     {
         OccurredAt = time.GetUtcNow(),
@@ -446,6 +544,9 @@ public sealed partial class PayoutConfigs(
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Payout config check failed for developer {DeveloperId}: {Reason}. Their checkout is refused, with no failover (payments.md §4.3).")]
     private static partial void LogRefused(ILogger logger, Guid developerId, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Developer {DeveloperId}'s pending payout change {EventId} was cancelled by {Actor}; further changes are locked for review.")]
+    private static partial void LogCancelled(ILogger logger, Guid developerId, string eventId, string actor);
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Developer {DeveloperId}'s checkout is frozen: {Reason}.")]
     private static partial void LogFrozen(ILogger logger, Guid developerId, string reason);

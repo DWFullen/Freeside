@@ -30,6 +30,35 @@
   <p role="alert" data-testid="frozen">Your payout settings are locked for review, and your checkout is paused. Contact support.</p>
 }
 
+@if (Model.Locked)
+{
+  <p role="alert" data-testid="locked">A payout change was cancelled, so changes are locked until Freeside reviews them with you. Your current settings keep working.</p>
+}
+@if (Model.PendingEventId is { } pendingId)
+{
+  <section data-testid="pending">
+    <p>A change to your payout settings is waiting out its 72-hour delay. If you didn't make it, cancel it. Cancelling doesn't need your Nostr key.</p>
+    <form method="post" asp-page-handler="Cancel">
+      <input type="hidden" name="CancelEventId" value="@pendingId">
+      <button type="submit">Cancel this change</button>
+    </form>
+  </section>
+}
+
+@if (Model.SteppedUp)
+{
+  <p data-testid="stepped-up">✓ Confirmed with your passkey. You can change payout settings for the next few minutes.</p>
+}
+else
+{
+  <form method="post" asp-page-handler="StepUp" data-passkey="get" data-options-url="@Url.Page("/Developer/Payouts/Index", "StepUpOptions")">
+    <p>Changing payout settings needs your passkey.</p>
+    <input type="hidden" name="CredentialJson">
+    <button type="submit">Confirm with my passkey</button>
+    <p data-passkey-error role="alert" hidden></p>
+  </form>
+}
+
 <h2>1. Your Nostr key</h2>
 @if (bound)
 {
@@ -111,5 +140,6 @@ else
 <p><a href="/developer">Dashboard</a> · <a href="/developer/payouts/onchain">Check your wallet's addresses</a></p>
 
 @section Scripts {
+  <script src="/js/passkeys.js"></script>
   <script src="/js/nostr-payouts.js"></script>
 }

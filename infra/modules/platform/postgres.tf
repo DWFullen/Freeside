@@ -1,6 +1,7 @@
 # Postgres Flexible Server: Entra ID only, private endpoint, point-in-time
-# restore. The app's managed identities get their database roles from the
-# migration job (PR 10), not from Terraform.
+# restore. Two Entra administrators: the operator group, and the migrator
+# identity, which the migrate job (migrations.tf) uses to create the app
+# identities' roles and apply migrations. The apps themselves are never admins.
 module "postgres" {
   source           = "Azure/avm-res-dbforpostgresql-flexibleserver/azurerm"
   version          = "0.3.0"
@@ -28,6 +29,12 @@ module "postgres" {
       object_id      = var.operator_group_object_id
       principal_name = var.operator_group_name
       principal_type = "Group"
+    }
+    migrator = {
+      tenant_id      = var.tenant_id
+      object_id      = module.app_identity["migrator"].principal_id
+      principal_name = "id-${local.name}-migrator"
+      principal_type = "ServicePrincipal"
     }
   }
 

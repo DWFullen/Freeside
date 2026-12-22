@@ -1,0 +1,15 @@
+# Tor client for the Freeside sidecar (ADR 0013). Client only.
+SocksPort 127.0.0.1:9050
+SocksPolicy accept 127.0.0.1
+SocksPolicy reject *
+ControlPort 0
+ORPort 0
+DirPort 0
+ExitRelay 0
+ExitPolicy reject *:*
+ClientOnly 1
+DataDirectory /var/lib/tor
+# Outbound only on 443, matching the NSG (#37).
+ReachableAddresses accept *:443, reject *:*
+Log notice stdout
+AvoidDiskWrites 1

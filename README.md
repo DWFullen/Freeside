@@ -99,10 +99,14 @@ No passwords. An account is an internal ID with one or more ways to sign in (`pr
   - triggers reject `UPDATE`, `DELETE` and `TRUNCATE`, even for the table owner.
 - **Amounts are never negative.** The entry type says whether an entry is a credit or a debit, and balances are always derived from the entries.
 
+### Container images
+
+`docker build --target web .`, `docker build --target worker .` and `docker build tools/images/tor` (the Tor client sidecar). `tools/images/smoke-test.sh <web> <worker> <tor>` runs the same checks as CI: non-root users, `migrate` against a throwaway Postgres, `/healthz` on regtest, and Tor's SOCKS listener on 127.0.0.1:9050 only.
+
 ### Database and migrations
 
 - **Roles:** before the first migration, a database admin runs [`bootstrap-roles.sql`](src/Freeside.Infrastructure/Database/bootstrap-roles.sql) once. It creates the group roles `freeside_migrator` (applies migrations, owns the tables) and `freeside_app` (what the hosts run as). Login roles are made members of these groups.
-- **Adding a migration:** `dotnet ef migrations add <Name> --project src/Freeside.Infrastructure --output-dir Migrations`. The hosts never apply migrations at startup. Apply them with `dotnet ef database update --project src/Freeside.Infrastructure --connection "<migrator connection string>"`, or with the migration bundle job (PR 10).
+- **Adding a migration:** `dotnet ef migrations add <Name> --project src/Freeside.Infrastructure --output-dir Migrations`. The hosts never apply migrations at startup. Apply them with `dotnet ef database update --project src/Freeside.Infrastructure --connection "<migrator connection string>"`, or with the worker's `migrate` command: `dotnet run --project src/Freeside.Worker -- migrate`. In Azure that command runs as the migrate job under the migrator identity, which also creates the app identities' Entra roles and their `freeside_app` memberships (`docs/runbooks/azure-first-deploy.md` step 9).
 - **Authentication** (`Database:Authentication`, no default):
   - `Password` is allowed only when `Bitcoin:Network` is `regtest`.
   - Everywhere else it's `EntraManagedIdentity`: a managed identity's token instead of a password, over TLS.

@@ -1,4 +1,5 @@
 using Freeside.Core.Bitcoin;
+using Freeside.Infrastructure.Database;
 using Freeside.Infrastructure.Payments;
 using Freeside.Infrastructure.Payments.Btcpay;
 using Freeside.Worker;
@@ -12,6 +13,20 @@ if (args.Length > 0 && args[0] == BtcpayConnectionCheck.CommandName)
     check.Services.AddBtcpayConnectionCheck();
     using var checkHost = check.Build();
     return await checkHost.Services.GetRequiredService<BtcpayConnectionCheck>().RunAsync(Console.Out, CancellationToken.None).ConfigureAwait(false);
+}
+
+// `migrate`: database roles and EF Core migrations (#40), run as a Container Apps job under the
+// migrator identity. The web and worker hosts never migrate.
+if (args.Length > 0 && args[0] == DatabaseMigrator.CommandName)
+{
+    var migrate = Host.CreateApplicationBuilder(args[1..]);
+    migrate.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
+    migrate.Services.AddBitcoinNetwork();
+    migrate.Services.AddFreesideDatabase();
+    migrate.Services.AddOptions<MigrationOptions>().BindConfiguration(MigrationOptions.SectionName);
+    migrate.Services.AddSingleton<DatabaseMigrator>();
+    using var migrateHost = migrate.Build();
+    return await migrateHost.Services.GetRequiredService<DatabaseMigrator>().RunAsync(Console.Out, CancellationToken.None).ConfigureAwait(false);
 }
 
 var builder = Host.CreateApplicationBuilder(args);

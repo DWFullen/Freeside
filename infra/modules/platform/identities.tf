@@ -1,4 +1,5 @@
-# One user-assigned identity per app. Grants are as narrow as Azure allows:
+# One user-assigned identity per app, plus the migrator that runs the migrate
+# job (migrations.tf) and is a Postgres Entra administrator. Grants are as narrow as Azure allows:
 # a role on one secret, one key, one container, never a whole vault or
 # account (ADR 0012; the apply identity can only grant the roles bootstrap
 # allows).
@@ -6,7 +7,7 @@ module "app_identity" {
   source           = "Azure/avm-res-managedidentity-userassignedidentity/azurerm"
   version          = "0.6.0"
   enable_telemetry = false
-  for_each         = toset(["web", "worker"])
+  for_each         = toset(["web", "worker", "migrator"])
 
   name                = "id-${local.name}-${each.key}"
   resource_group_name = var.resource_group_name
@@ -46,6 +47,7 @@ locals {
   role_grants = {
     "web/acr-pull"            = { app = "web", scope = module.registry.resource_id, role = "AcrPull" }
     "worker/acr-pull"         = { app = "worker", scope = module.registry.resource_id, role = "AcrPull" }
+    "migrator/acr-pull"       = { app = "migrator", scope = module.registry.resource_id, role = "AcrPull" }
     "web/data-protection"     = { app = "web", scope = azapi_resource.data_protection_key.id, role = "Key Vault Crypto User" }
     "worker/data-protection"  = { app = "worker", scope = azapi_resource.data_protection_key.id, role = "Key Vault Crypto User" }
     "worker/receipt-signing"  = { app = "worker", scope = azapi_resource.receipt_signing_key.id, role = "Key Vault Crypto User" } # only the worker signs receipts

@@ -1,0 +1,20 @@
+# Only what the image build needs (Dockerfile). Everything else stays out of the context.
+**/bin/
+**/obj/
+**/TestResults/
+**/.terraform/
+**/node_modules/
+.git/
+.github/
+.vs/
+.vscode/
+infra/
+docs/
+tests/
+tools/regtest/
+TestResults/
+**/*.user
+**/appsettings.Development.json
+**/secrets.json
+**/.env
+**/.env.*

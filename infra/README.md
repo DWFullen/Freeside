@@ -79,7 +79,9 @@ turns it back on.
 | `OPERATOR_IP_RANGES` | App Key Vault firewall (JSON list) | The operator, only while setting secret values, then cleared |
 | `APP_SECRETS_READY_<ENV>` | Which app Key Vault secrets are wired into the apps (JSON list) | The operator, after setting each secret's value |
 | `BTCPAY_PLATFORM_STORE_ID_<ENV>` | The platform store's BTCPay ID. Used only once `btcpay-base-url` and `btcpay-api-key` are ready | The operator ([BTCPay runbook](../docs/runbooks/btcpay-start9-setup.md) step 4) |
-| `APP_IMAGES_<ENV>` | `{"web","worker","tor"}` image references by digest | The image build (PR 10) |
+| `APP_IMAGES_<ENV>` | `{"web","worker","tor"}` image references by digest | The operator, from the Images workflow's push summary (deploys on the next approved apply) |
+| `ACR_LOGIN_SERVER_<ENV>` | The environment's registry (`registry_login_server` output); the Images workflow pushes there | The operator, after the first apply |
+| `AZURE_CLIENT_ID_<ENV>_PUSH` | The push identity (bootstrap `identities` output): AcrPush on the environment's resource group, federated on `main` only | The operator, after bootstrap |
 
 Until `APP_IMAGES_<ENV>` is set, an environment has its network, data,
 Container Apps environment and Front Door profile, but no apps or origin.

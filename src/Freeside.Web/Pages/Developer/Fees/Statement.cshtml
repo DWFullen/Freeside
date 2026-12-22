@@ -1,0 +1,43 @@
+@page "/developer/fees/statement"
+@model Freeside.Web.Pages.Developer.Fees.StatementModel
+@using M = Freeside.Web.Pages.Developer.Fees.StatementModel
+@{
+    ViewData["Title"] = "Fee statement";
+    var s = Model.Statement;
+}
+<h1>Fee statement, @s.Month.ToString("MMMM yyyy")</h1>
+<p><a href="/developer/fees">Fee account</a> · <a href="?month=@Model.Previous.ToString("yyyy-MM")">Previous month</a>@if (Model.Next is { } next) { <text> · <a href="?month=@next.ToString("yyyy-MM")">Next month</a></text> } · <a href="?month=@s.Month.ToString("yyyy-MM")&amp;format=csv" data-testid="csv">Download CSV</a></p>
+<p>Every figure comes from the ledger. A positive balance is prepaid credit; a negative one is fees owed.</p>
+
+<dl data-testid="summary">
+  <dt>Opening balance</dt><dd data-testid="opening">@M.Usd(s.OpeningBalanceMinor)</dd>
+  <dt>Fees on sales</dt><dd>@M.Usd(-s.ChargedMinor)</dd>
+  <dt>Fees credited back for refunds</dt><dd>@M.Usd(s.CreditedBackMinor)</dd>
+  <dt>Listing fees and top-ups</dt><dd>@M.Usd(s.PrepaidCreditsMinor)</dd>
+  <dt>Bank debits settled</dt><dd>@M.Usd(s.DebitsSettledMinor)</dd>
+  <dt>Bank debits returned</dt><dd>@M.Usd(-s.DebitsReturnedMinor)</dd>
+  <dt>Closing balance</dt><dd data-testid="closing">@M.Usd(s.ClosingBalanceMinor)</dd>
+</dl>
+
+@if (s.Lines.Count == 0)
+{
+  <p>Nothing happened in this month.</p>
+}
+else
+{
+  <table data-testid="lines">
+    <thead><tr><th>Date (UTC)</th><th>What</th><th>Amount</th><th>Effect on balance</th></tr></thead>
+    <tbody>
+      @foreach (var line in s.Lines)
+      {
+        <tr data-testid="line">
+          <td>@line.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+          <td>@M.Label(line.EntryType)</td>
+          <td>@M.Usd(line.AmountMinor)</td>
+          <td>@M.Usd(line.BalanceEffectMinor)</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
+<p>Thinking about how to fund debits? See <a href="/help/funding">funding your fee account</a>.</p>

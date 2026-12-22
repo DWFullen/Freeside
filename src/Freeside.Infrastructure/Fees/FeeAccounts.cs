@@ -26,6 +26,17 @@ public sealed class FeeAccounts(FreesideDbContext db, ILedgerWriter ledger, Time
         return FeeAccount.From(rows);
     }
 
+    /// <summary>The statement for one UTC calendar month (#115), from the ledger.</summary>
+    public async Task<FeeStatement> StatementAsync(Guid developerId, DateOnly month, CancellationToken cancellationToken = default)
+    {
+        var subject = developerId.ToString("D");
+        var rows = await db.LedgerEntries.AsNoTracking()
+            .Where(e => e.SubjectType == FeeEntries.Subject && e.SubjectId == subject)
+            .OrderBy(e => e.Id)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return FeeStatement.For(rows, month);
+    }
+
     /// <summary>Credits a paid listing fee (#110). Returns false if this title's fee was already credited.</summary>
     public Task<bool> CreditListingFeeAsync(Guid developerId, Guid titleId, string source, string? sourceEventId, string correlationId, CancellationToken cancellationToken = default) =>
         TryAppendAsync(Entry(developerId, FeeEntries.ListingCredited, ListingFee, $"fee:listing:{titleId}:credited", source, sourceEventId, $"listing fee for title {titleId}", correlationId), cancellationToken);

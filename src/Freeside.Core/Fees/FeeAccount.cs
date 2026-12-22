@@ -100,16 +100,45 @@ public sealed record FeeAccount
     public static FeeAccount From(IEnumerable<LedgerEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        long charged = 0, paid = 0;
-        var holds = new Dictionary<string, long>(StringComparer.Ordinal);
-        var closedHolds = new HashSet<string>(StringComparer.Ordinal);
-        var inFlight = new Dictionary<string, long>(StringComparer.Ordinal);
-        var settled = new Dictionary<string, long>(StringComparer.Ordinal);
+        var replay = new Replay();
         foreach (var entry in entries)
         {
+            replay.Apply(entry);
+        }
+
+        return replay.Current;
+    }
+
+    /// <summary>
+    /// The replay behind <see cref="From"/>, one row at a time, so a statement can show what each
+    /// row did to the balance without replaying from the start for every row.
+    /// </summary>
+    public sealed class Replay
+    {
+        private readonly Dictionary<string, long> _holds = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _closedHolds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, long> _inFlight = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, long> _settled = new(StringComparer.Ordinal);
+        private long _charged;
+        private long _paid;
+
+        public FeeAccount Current => new()
+        {
+            ChargedMinor = _charged,
+            PaidMinor = _paid,
+            HeldMinor = _holds.Values.Sum(),
+            InFlightMinor = _inFlight.Values.Sum(),
+        };
+
+        public long BalanceMinor => _paid - _charged;
+
+        /// <summary>Applies one row; rows of other subjects are ignored.</summary>
+        public void Apply(LedgerEntry entry)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
             if (entry.SubjectType != FeeEntries.Subject)
             {
-                continue;
+                return;
             }
 
             var amount = Amount(entry);
@@ -117,46 +146,46 @@ public sealed record FeeAccount
             switch (entry.EntryType)
             {
                 case FeeEntries.Accrued:
-                    charged = checked(charged + amount);
-                    holds.Remove(about);
-                    closedHolds.Add(about);
+                    _charged = checked(_charged + amount);
+                    _holds.Remove(about);
+                    _closedHolds.Add(about);
                     break;
                 case FeeEntries.CreditedBack:
-                    charged = checked(charged - amount);
+                    _charged = checked(_charged - amount);
                     break;
                 case FeeEntries.Reserved:
-                    if (!closedHolds.Contains(about))
+                    if (!_closedHolds.Contains(about))
                     {
-                        holds[about] = amount;
+                        _holds[about] = amount;
                     }
 
                     break;
                 case FeeEntries.ReservationReleased:
-                    holds.Remove(about);
-                    closedHolds.Add(about);
+                    _holds.Remove(about);
+                    _closedHolds.Add(about);
                     break;
                 case FeeEntries.ListingCredited or FeeEntries.PoolToppedUp:
-                    paid = checked(paid + amount);
+                    _paid = checked(_paid + amount);
                     break;
                 case FeeEntries.PoolRefunded:
-                    paid = checked(paid - amount);
+                    _paid = checked(_paid - amount);
                     break;
                 case FeeEntries.DebitInitiated:
-                    inFlight[about] = amount;
+                    _inFlight[about] = amount;
                     break;
                 case FeeEntries.DebitSettled:
-                    if (inFlight.Remove(about))
+                    if (_inFlight.Remove(about))
                     {
-                        paid = checked(paid + amount);
-                        settled[about] = amount;
+                        _paid = checked(_paid + amount);
+                        _settled[about] = amount;
                     }
 
                     break;
                 case FeeEntries.DebitReturned:
-                    inFlight.Remove(about);
-                    if (settled.Remove(about, out var taken))
+                    _inFlight.Remove(about);
+                    if (_settled.Remove(about, out var taken))
                     {
-                        paid = checked(paid - taken);
+                        _paid = checked(_paid - taken);
                     }
 
                     break;
@@ -164,14 +193,6 @@ public sealed record FeeAccount
                     throw new InvalidOperationException($"'{entry.EntryType}' isn't a fee-account entry.");
             }
         }
-
-        return new FeeAccount
-        {
-            ChargedMinor = charged,
-            PaidMinor = paid,
-            HeldMinor = holds.Values.Sum(),
-            InFlightMinor = inFlight.Values.Sum(),
-        };
     }
 
     /// <summary>The fee for a sale of <paramref name="usd"/>: <paramref name="feeBps"/> basis points, rounded down to the cent.</summary>

@@ -15,7 +15,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
 
 # Restore first, from the lock files only, so the layer is cached until a
 # dependency changes. --locked-mode fails if a lock file is out of date.
-COPY global.json nuget.config Directory.Build.props Directory.Packages.props ./
+COPY .editorconfig global.json nuget.config Directory.Build.props Directory.Packages.props ./
 COPY src/Freeside.Core/Freeside.Core.csproj src/Freeside.Core/packages.lock.json src/Freeside.Core/
 COPY src/Freeside.Infrastructure/Freeside.Infrastructure.csproj src/Freeside.Infrastructure/packages.lock.json src/Freeside.Infrastructure/
 COPY src/Freeside.Web/Freeside.Web.csproj src/Freeside.Web/packages.lock.json src/Freeside.Web/

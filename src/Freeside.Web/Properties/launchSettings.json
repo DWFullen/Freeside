@@ -17,6 +17,7 @@
         "Uploads__Adapter": "Fake",
         "Uploads__Scanner": "Fake",
         "Payments__RateAdapter": "Fake",
+        "Geo__Adapter": "Fake",
         "Payments__PayoutPlanAdapter": "Fake",
         "Artifacts__Adapter": "Fake"
       }

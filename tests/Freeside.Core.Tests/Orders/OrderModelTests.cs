@@ -114,6 +114,18 @@ public sealed class OrderModelTests
 
     private static PriceQuote Quote(long cents) => PricingRules.Quote(TitlePrice.Fixed(PriceAmount.Usd(cents)), null, _rate);
 
+    [Fact]
+    public void Geo_evidence_is_recorded_once()
+    {
+        var (order, _) = Create([Quote(500)]);
+        order.RecordGeoEvidence(new GeoEvidence("fake", "US", "TX"));
+
+        Assert.Equal("US", order.GeoCountry);
+        Assert.Equal("TX", order.GeoRegion);
+        Assert.Equal("fake", order.GeoSource);
+        Assert.Throws<InvalidOperationException>(() => order.RecordGeoEvidence(GeoEvidence.Unknown("fake")));
+    }
+
     private static (Order Order, IReadOnlyList<OrderLine> Lines) Create(PriceQuote[] quotes, int feeBps = 1200) =>
         Order.Create(Guid.NewGuid(), Guid.NewGuid(), _holder, quotes.Select(q => (Guid.NewGuid(), q)).ToList(), feeBps, false, "TX", "78701", "corr", _now);
 }

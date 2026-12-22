@@ -45,6 +45,9 @@ public sealed class AuthWebFactory : WebApplicationFactory<Program>
 
     public Uri Origin { get; }
 
+    /// <summary>The client address every request appears to come from (the in-memory server sets none).</summary>
+    public IPAddress? RemoteAddress { get; init; }
+
     /// <summary>Replaces the app's clock.</summary>
     public TimeProvider? Clock { get; init; }
 
@@ -63,11 +66,29 @@ public sealed class AuthWebFactory : WebApplicationFactory<Program>
         }
 
         builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(_settings));
+        if (RemoteAddress is { } address)
+        {
+            builder.ConfigureServices(services => services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter>(new RemoteAddressFilter(address)));
+        }
+
         if (Clock is { } clock)
         {
             builder.ConfigureServices(services => services.Replace(ServiceDescriptor.Singleton(clock)));
         }
     }
+}
+
+internal sealed class RemoteAddressFilter(IPAddress address) : Microsoft.AspNetCore.Hosting.IStartupFilter
+{
+    public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+    {
+        Microsoft.AspNetCore.Builder.UseExtensions.Use(app, (context, call) =>
+        {
+            context.Connection.RemoteIpAddress = address;
+            return call();
+        });
+        next(app);
+    };
 }
 
 /// <summary>A clock the test moves by hand.</summary>

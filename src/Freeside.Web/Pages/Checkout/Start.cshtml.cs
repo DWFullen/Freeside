@@ -60,7 +60,7 @@ public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, F
         {
             var accountId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : (Guid?)null;
             var started = await checkout.StartAsync(
-                new CheckoutRequest(Developer, Title, (UsState ?? "").Trim().ToUpperInvariant(), (Zip ?? "").Trim(), Offer, accountId),
+                new CheckoutRequest(Developer, Title, (UsState ?? "").Trim().ToUpperInvariant(), (Zip ?? "").Trim(), Offer, accountId, HttpContext.Connection.RemoteIpAddress),
                 HttpContext.RequestAborted);
             CheckoutCookie.Set(HttpContext, started.OrderId);
             if (started.ClaimToken is not null)

@@ -161,6 +161,30 @@ public sealed class Order
 
     public string BuyerZip { get; private set; }
 
+    /// <summary>
+    /// IP geolocation evidence (#97; project.md §6, buyer geo-evidence): the country and region the
+    /// buyer's address mapped to, and which locator said so. The IP address itself is never stored
+    /// (AGENTS.md §4.10, invariant 10). Null country: unknown (no locator, Tor, a private address).
+    /// </summary>
+    public string? GeoCountry { get; private set; }
+
+    public string? GeoRegion { get; private set; }
+
+    public string? GeoSource { get; private set; }
+
+    public void RecordGeoEvidence(GeoEvidence evidence)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+        if (GeoSource is not null)
+        {
+            throw new InvalidOperationException("Geo evidence is recorded once, when the order is created.");
+        }
+
+        GeoCountry = evidence.Country;
+        GeoRegion = evidence.Region;
+        GeoSource = evidence.Source;
+    }
+
     /// <summary>The rail invoice that paid the order, as <c>rail:externalId</c>.</summary>
     public string? PaidByInvoice { get; private set; }
 

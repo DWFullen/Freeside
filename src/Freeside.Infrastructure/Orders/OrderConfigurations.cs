@@ -35,6 +35,9 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         entity.Property(o => o.FeeReservation).HasConversion<string>().HasMaxLength(16);
         entity.Property(o => o.BuyerUsState).HasMaxLength(2).IsFixedLength();
         entity.Property(o => o.BuyerZip).HasMaxLength(5).IsFixedLength();
+        entity.Property(o => o.GeoCountry).HasMaxLength(2).IsFixedLength();
+        entity.Property(o => o.GeoRegion).HasMaxLength(3);
+        entity.Property(o => o.GeoSource).HasMaxLength(32);
         entity.Property(o => o.PaidByInvoice).HasMaxLength(Order.MaxInvoiceKeyLength);
         entity.Property(o => o.CorrelationId).HasMaxLength(Order.MaxCorrelationIdLength);
         entity.Ignore(o => o.Holder);

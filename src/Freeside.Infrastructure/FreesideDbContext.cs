@@ -42,6 +42,8 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
 
     public DbSet<Fees.FeeDebit> FeeDebits => Set<Fees.FeeDebit>();
 
+    public DbSet<Fees.PoolAlertState> PoolAlertStates => Set<Fees.PoolAlertState>();
+
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
 
     public DbSet<Entitlement> Entitlements => Set<Entitlement>();

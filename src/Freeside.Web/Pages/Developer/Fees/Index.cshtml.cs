@@ -38,12 +38,7 @@ public sealed class IndexModel(UserManager<FreesideUser> users, FreesideDbContex
     public int? TopUpDollars { get; set; }
 
     /// <summary>The link a balance alert carries: this page with the top-up form filled in. Paying still takes one tap and a POST.</summary>
-    public static string TopUpLink(Uri publicOrigin, long usdCents)
-    {
-        ArgumentNullException.ThrowIfNull(publicOrigin);
-        var dollars = Math.Clamp((usdCents + 99) / 100, PlatformPayments.MinTopUp.MinorUnits / 100, PlatformPayments.MaxTopUp.MinorUnits / 100);
-        return new Uri(publicOrigin, $"/developer/fees?topup={dollars}#top-up").ToString();
-    }
+    public static string TopUpLink(Uri publicOrigin, long usdCents) => FeeLinks.TopUp(publicOrigin, usdCents);
 
     public async Task<IActionResult> OnGetAsync(Guid? payment, int? topup)
     {

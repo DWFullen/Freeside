@@ -140,6 +140,26 @@ public sealed class CheckoutPageTests(AuthServices services)
     }
 
     [Fact]
+    public async Task Without_a_mandate_a_fee_past_pool_plus_grace_is_refused_and_one_inside_it_is_held()
+    {
+        // #112: $500 at 12% is a $60 fee, past the $50 grace allowance; $15 is a $1.80 hold.
+        var big = await CheckoutSeed.ListedTitleAsync(services.AppConnectionString, PriceAmount.Usd(50_000));
+        var small = await CheckoutSeed.ListedTitleAsync(services.AppConnectionString, PriceAmount.Usd(1_500));
+        await using var factory = new AuthWebFactory(services, _fakes);
+        using var client = factory.CreateClient();
+
+        using var refused = await StartAsync(client, big, "TX", "78701");
+        using var started = await StartAsync(client, small, "TX", "78701");
+
+        Assert.Contains("can't take new sales right now", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+        Assert.Equal(0, await CheckoutSeed.OrderCountAsync(services.AppConnectionString, big.DeveloperId));
+        Assert.Equal(HttpStatusCode.Redirect, started.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var account = await scope.ServiceProvider.GetRequiredService<Infrastructure.Fees.FeeAccounts>().GetAsync(small.DeveloperId, Ct);
+        Assert.Equal(180, account.HeldMinor);
+    }
+
+    [Fact]
     public async Task Without_a_rate_source_checkout_is_refused_before_any_order()
     {
         var title = await CheckoutSeed.ListedTitleAsync(services.AppConnectionString, PriceAmount.Usd(1_500));

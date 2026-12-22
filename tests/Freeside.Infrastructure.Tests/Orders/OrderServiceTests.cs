@@ -234,7 +234,7 @@ public sealed class OrderServiceTests(PostgresFixture postgres)
 
         await using (var db = PostgresFixture.CreateContext(postgres.AppConnectionString))
         {
-            await Orders(db).CreateAsync(order, orderLines, Ct);
+            await Orders(db).CreateAsync(order, orderLines, cancellationToken: Ct);
         }
 
         return (order, withInvoice ? await InvoiceAsync(order) : null!);

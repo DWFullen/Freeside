@@ -1145,6 +1145,31 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Fees.PoolAlertState", b =>
+                {
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("level");
+
+                    b.HasKey("DeveloperId")
+                        .HasName("pk_pool_alert_states");
+
+                    b.ToTable("pool_alert_states", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_pool_alert_states_level", "level IN ('Healthy', 'Half', 'Low', 'Empty')");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Messaging.InboxRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -2085,6 +2110,16 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_platform_payments_developers_developer_id");
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Fees.PoolAlertState", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pool_alert_states_developers_developer_id");
                 });
 
             modelBuilder.Entity("Freeside.Infrastructure.Payouts.OnchainPayoutStore", b =>

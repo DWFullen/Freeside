@@ -81,9 +81,10 @@ jobs:
             echo "::group::$root"
             terraform -chdir="$root" init -backend=false -lockfile=readonly
             terraform -chdir="$root" validate
-            (cd "$root" && tflint --config "$config" --call-module-type=local)
             echo "::endgroup::"
           done
+          # Every root and every shared module.
+          (cd infra && tflint --recursive --config "$config")
 
       - name: Checkov
         run: |

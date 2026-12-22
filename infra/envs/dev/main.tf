@@ -1,0 +1,53 @@
+# dev environment. Differences between environments live in locals here,
+# never in .tfvars (ADR 0012). Bitcoin network: signet (project.md §8.1).
+
+provider "azurerm" {
+  features {}
+  subscription_id     = var.subscription_id
+  tenant_id           = var.tenant_id
+  storage_use_azuread = true
+}
+
+provider "azapi" {
+  subscription_id = var.subscription_id
+  tenant_id       = var.tenant_id
+}
+
+locals {
+  environment = "dev"
+
+  tags = {
+    env           = local.environment
+    owner         = "sprawl"
+    "cost-center" = "freeside"
+    "data-class"  = "test"
+  }
+
+  settings = {
+    address_space         = "10.20.0.0/22"
+    postgres_sku          = "B_Standard_B1ms"
+    postgres_storage_mb   = 32768
+    postgres_ha           = false
+    postgres_backup_days  = 7
+    postgres_geo_backup   = false
+    log_retention_days    = 30
+    log_daily_cap_gb      = 1
+    monthly_budget_usd    = 150
+    acr_sku               = "Standard"
+    resource_lock_enabled = false
+  }
+}
+
+module "platform" {
+  source = "../../modules/platform"
+
+  environment              = local.environment
+  location                 = "eastus2"
+  tenant_id                = var.tenant_id
+  resource_group_name      = "rg-freeside-${local.environment}"
+  operator_group_object_id = var.operator_group_object_id
+  operator_group_name      = "freeside-operators"
+  operator_ip_ranges       = var.operator_ip_ranges
+  settings                 = local.settings
+  tags                     = local.tags
+}

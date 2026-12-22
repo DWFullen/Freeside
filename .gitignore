@@ -56,3 +56,6 @@ terraform.rc
 Thumbs.db
 *.swp
 *~
+
+# Checkov downloads Terraform modules here when run locally.
+.external_modules/

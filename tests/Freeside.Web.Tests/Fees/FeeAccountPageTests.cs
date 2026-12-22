@@ -66,6 +66,29 @@ public sealed class FeeAccountPageTests(AuthServices services)
         Assert.DoesNotContain("platform-payment", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_balance_alert_link_prefills_the_top_up_and_one_tap_makes_the_request()
+    {
+        await using var factory = new AuthWebFactory(services, _settings);
+        using var client = factory.CreateClient();
+        var accountId = await SignedIn.AccountAsync(services, client);
+        await SignedIn.DeveloperAsync(services, accountId);
+        var link = Pages.Developer.Fees.IndexModel.TopUpLink(new Uri("https://freesidegames.com"), 4_950);
+        Assert.Equal("https://freesidegames.com/developer/fees?topup=50#top-up", link);
+
+        var html = await client.GetStringAsync(new Uri("/developer/fees?topup=50", UriKind.Relative), Ct);
+        Assert.Contains("value=\"50\"", html, StringComparison.Ordinal);
+
+        var token = await LoginLinkTests.AntiforgeryTokenAsync(client, new Uri(_page, UriKind.Relative));
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["TopUpDollars"] = "50", ["__RequestVerificationToken"] = token });
+        using var response = await client.PostAsync(new Uri($"{_page}?handler=TopUp", UriKind.Relative), form, Ct);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var paymentPage = await client.GetStringAsync(response.Headers.Location, Ct);
+        Assert.Contains("Top-up: 50.00 USD", paymentPage, StringComparison.Ordinal);
+        Assert.Contains("lnbcrt1fake", paymentPage, StringComparison.Ordinal);
+    }
+
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string handler, Guid title)
     {
         var token = await LoginLinkTests.AntiforgeryTokenAsync(client, new Uri(_page, UriKind.Relative));

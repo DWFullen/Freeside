@@ -33,8 +33,21 @@ public sealed class IndexModel(UserManager<FreesideUser> users, FreesideDbContex
 
     public string? Error { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(Guid? payment)
+    /// <summary>Whole dollars to top up by, prefilled from a balance alert's link (#111, #112).</summary>
+    [BindProperty]
+    public int? TopUpDollars { get; set; }
+
+    /// <summary>The link a balance alert carries: this page with the top-up form filled in. Paying still takes one tap and a POST.</summary>
+    public static string TopUpLink(Uri publicOrigin, long usdCents)
     {
+        ArgumentNullException.ThrowIfNull(publicOrigin);
+        var dollars = Math.Clamp((usdCents + 99) / 100, PlatformPayments.MinTopUp.MinorUnits / 100, PlatformPayments.MaxTopUp.MinorUnits / 100);
+        return new Uri(publicOrigin, $"/developer/fees?topup={dollars}#top-up").ToString();
+    }
+
+    public async Task<IActionResult> OnGetAsync(Guid? payment, int? topup)
+    {
+        TopUpDollars = topup;
         if (await DeveloperIdAsync() is not { } developerId)
         {
             return NotFound();
@@ -63,6 +76,29 @@ public sealed class IndexModel(UserManager<FreesideUser> users, FreesideDbContex
         try
         {
             var started = await payments.StartListingFeeAsync(developerId, title, HttpContext.TraceIdentifier, HttpContext.RequestAborted);
+            return RedirectToPage(new { payment = started.Id });
+        }
+        catch (PlatformPaymentRefusedException ex)
+        {
+            return await FailAsync(developerId, ex.Message);
+        }
+    }
+
+    public async Task<IActionResult> OnPostTopUpAsync()
+    {
+        if (await DeveloperIdAsync() is not { } developerId)
+        {
+            return NotFound();
+        }
+
+        if (TopUpDollars is not { } dollars || dollars <= 0)
+        {
+            return await FailAsync(developerId, "Enter a whole number of dollars.");
+        }
+
+        try
+        {
+            var started = await payments.StartTopUpAsync(developerId, new Core.Monetary.Money(dollars * 100L, Core.Monetary.Currency.Usd), HttpContext.TraceIdentifier, HttpContext.RequestAborted);
             return RedirectToPage(new { payment = started.Id });
         }
         catch (PlatformPaymentRefusedException ex)

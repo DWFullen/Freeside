@@ -16,7 +16,8 @@
         "Fees__Collector__Adapter": "Fake",
         "Payments__Strike__Adapter": "Fake",
         "Uploads__Adapter": "Fake",
-        "Uploads__Scanner": "Fake"
+        "Uploads__Scanner": "Fake",
+        "Artifacts__Adapter": "Fake"
       }
     }
   }

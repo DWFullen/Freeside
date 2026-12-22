@@ -41,6 +41,16 @@ public sealed class ArtifactOptions
         /// <summary>Key Vault <c>r2-secret-access-key</c>. A read-only token is enough: the app only presigns GETs.</summary>
         public string? SecretAccessKey { get; set; }
 
+        /// <summary>
+        /// PLACEHOLDER(r2-s3-write-credentials): Key Vault <c>r2-write-access-key-id</c>. The worker's
+        /// token, scoped to object read and write on this bucket, for promotion (#108). The web
+        /// tier never gets it. Unset: the worker promotes nothing.
+        /// </summary>
+        public string? WriteAccessKeyId { get; set; }
+
+        /// <summary>Key Vault <c>r2-write-secret-access-key</c>.</summary>
+        public string? WriteSecretAccessKey { get; set; }
+
         /// <summary>Regtest only: allow an http endpoint, for MinIO in tests.</summary>
         public bool AllowHttp { get; set; }
     }
@@ -77,6 +87,11 @@ internal sealed class ArtifactOptionsValidator(IOptions<BitcoinOptions> bitcoin)
                 if (string.IsNullOrWhiteSpace(r2.Bucket) || string.IsNullOrWhiteSpace(r2.AccessKeyId) || string.IsNullOrWhiteSpace(r2.SecretAccessKey))
                 {
                     failures.Add("Artifacts:R2:Bucket, AccessKeyId and SecretAccessKey are required.");
+                }
+
+                if (string.IsNullOrWhiteSpace(r2.WriteAccessKeyId) != string.IsNullOrWhiteSpace(r2.WriteSecretAccessKey))
+                {
+                    failures.Add("Artifacts:R2:WriteAccessKeyId and WriteSecretAccessKey go together.");
                 }
 
                 if (r2.AllowHttp && !IsRegtest())

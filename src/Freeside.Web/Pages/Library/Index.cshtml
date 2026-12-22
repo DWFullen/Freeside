@@ -42,7 +42,14 @@
               <td>@build.Version</td>
               <td>@build.FileName</td>
               <td>@Freeside.Web.Pages.Library.IndexModel.Size(build.SizeBytes)</td>
-              <td><code class="wrap">@build.Sha256</code></td>
+              <td>
+                <code class="wrap">@build.Sha256</code>
+                <a href="/builds/@build.Id/SHA256SUMS" download="SHA256SUMS">SHA256SUMS</a>
+                @if (build.HasManifest)
+                {
+                  <a href="/builds/@build.Id/manifest.json" download="@(build.FileName).manifest.json" data-testid="manifest">signed manifest</a>
+                }
+              </td>
               <td>
                 @if (!title.Frozen)
                 {

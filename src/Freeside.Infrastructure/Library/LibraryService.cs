@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Freeside.Infrastructure.Library;
 
-public sealed record LibraryBuild(Guid Id, BuildOs Os, string Version, string FileName, long SizeBytes, string Sha256, DateTimeOffset CreatedAt);
+public sealed record LibraryBuild(Guid Id, BuildOs Os, string Version, string FileName, long SizeBytes, string Sha256, DateTimeOffset CreatedAt, bool HasManifest = false);
 
 /// <summary>An owned title. <see cref="Frozen"/>: owned, but downloads wait for a review or refund to finish.</summary>
 public sealed record LibraryTitle(Guid TitleId, string Name, string DeveloperName, bool Frozen, IReadOnlyList<LibraryBuild> Builds);
@@ -65,7 +65,7 @@ public sealed class LibraryService(FreesideDbContext db)
                 g.All(o => o.Status == EntitlementStatus.Frozen),
                 [.. builds.Where(b => b.TitleId == g.Key)
                     .OrderBy(b => b.Os).ThenByDescending(b => b.CreatedAt)
-                    .Select(b => new LibraryBuild(b.Id, b.Os, b.Version, b.FileName, b.SizeBytes, b.ArtifactSha256, b.CreatedAt))]))
+                    .Select(b => new LibraryBuild(b.Id, b.Os, b.Version, b.FileName, b.SizeBytes, b.ArtifactSha256, b.CreatedAt, b.ManifestJson != null))]))
             .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)];
     }
 

@@ -25,7 +25,7 @@ public sealed class Build
         FileName = "";
     }
 
-    public Build(Guid id, Guid titleId, BuildOs os, string version, string artifactSha256, long sizeBytes, string fileName, DateTimeOffset now)
+    public Build(Guid id, Guid titleId, BuildOs os, string version, string artifactSha256, long sizeBytes, string fileName, DateTimeOffset now, string? manifestJson = null)
     {
         if (id == Guid.Empty || titleId == Guid.Empty)
         {
@@ -52,6 +52,9 @@ public sealed class Build
         SizeBytes = sizeBytes;
         FileName = FileNameOf(fileName);
         CreatedAt = Text.Utc(now, nameof(now));
+        ManifestJson = manifestJson is null || !string.IsNullOrWhiteSpace(manifestJson)
+            ? manifestJson
+            : throw new ArgumentException("A manifest can't be blank.", nameof(manifestJson));
     }
 
     public Guid Id { get; }
@@ -72,6 +75,15 @@ public sealed class Build
     public string FileName { get; }
 
     public DateTimeOffset CreatedAt { get; }
+
+    /// <summary>
+    /// The developer's signed manifest (#107, ADR 0014), published next to the build so buyers can
+    /// check the download offline. Every promoted build has one; builds from before #107 don't.
+    /// </summary>
+    public string? ManifestJson { get; }
+
+    /// <summary>The <c>sha256sum</c> line for this build, in binary mode.</summary>
+    public string Sums => $"{ArtifactSha256} *{FileName}\n";
 
     public static bool IsSha256(string? value) =>
         value is { Length: 64 } && value.AsSpan().IndexOfAnyExcept(CharSets.LowerHex) < 0;

@@ -45,6 +45,11 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("file_name");
 
+                    b.Property<string>("ManifestJson")
+                        .HasMaxLength(16384)
+                        .HasColumnType("character varying(16384)")
+                        .HasColumnName("manifest_json");
+
                     b.Property<string>("Os")
                         .IsRequired()
                         .HasMaxLength(16)

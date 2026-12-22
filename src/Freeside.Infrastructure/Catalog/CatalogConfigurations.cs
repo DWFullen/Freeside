@@ -107,6 +107,8 @@ internal sealed class BuildConfiguration : IEntityTypeConfiguration<Build>
         entity.Property(b => b.SizeBytes);
         entity.Property(b => b.FileName).HasMaxLength(Build.MaxFileNameLength);
         entity.Property(b => b.CreatedAt);
+        entity.Property(b => b.ManifestJson).HasMaxLength(Payouts.Signed.NostrEvent.MaxJsonLength);
+        entity.Ignore(b => b.Sums);
         entity.HasIndex(b => new { b.TitleId, b.Os, b.Version }).IsUnique().HasDatabaseName("ux_builds_title_id_os_version");
         entity.HasOne<Title>().WithMany().HasForeignKey(b => b.TitleId).OnDelete(DeleteBehavior.Restrict);
     }

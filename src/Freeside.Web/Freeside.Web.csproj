@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The public policy pages render the versioned text in docs/policies (#129, #130). -->
+    <EmbeddedResource Include="..\..\docs\policies\*.md" LogicalName="policies.%(Filename).md" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Freeside.Core\Freeside.Core.csproj" />
     <ProjectReference Include="..\Freeside.Infrastructure\Freeside.Infrastructure.csproj" />
     <InternalsVisibleTo Include="Freeside.Web.Tests" />

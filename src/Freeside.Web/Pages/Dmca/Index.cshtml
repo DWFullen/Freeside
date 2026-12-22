@@ -1,0 +1,48 @@
+@page "/dmca"
+@model Freeside.Web.Pages.Dmca.IndexModel
+@{
+    ViewData["Title"] = "Copyright notices (DMCA)";
+}
+<h1>Copyright notices (DMCA)</h1>
+
+<section>
+  <h2>How it works</h2>
+  <ol>
+    <li>Send the notice below. It needs every element 17 U.S.C. § 512(c)(3) requires. We check it, usually within a working day; we can't act on a notice that is missing one, and we tell you what's missing.</li>
+    <li>If it is complete, the title comes off sale and its developer gets a copy of your notice, including your name and contact details. Everyone who already bought it keeps their copy unless a court orders otherwise.</li>
+    <li>The developer can send a counter-notice. We forward it to you, and the title goes back on sale 10 to 14 business days later unless you tell us you have filed a court action.</li>
+    <li>A developer with three notices that hold within a year has their sales paused for review (repeat infringers, § 512(i)).</li>
+  </ol>
+  <p>Knowingly false notices or counter-notices can make the sender liable for damages (§ 512(f)). This page isn't legal advice.</p>
+  <p>Our designated agent is registered with the US Copyright Office. You can also send notices to the agent by post at the address on the Copyright Office's DMCA directory.</p>
+</section>
+
+@if (Model.Sent)
+{
+  <p role="status" data-testid="sent">Thank you. Your notice is received, and we'll email you once we've checked it.</p>
+}
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+
+<form method="post">
+  <h2>Send a notice</h2>
+  <label for="Notice_StorePage">The store page of the title (for example https://freesidegames.com/studio/game)</label>
+  <input asp-for="Notice.StorePage" required maxlength="320">
+  <label for="Notice_Work">The copyrighted work you say is infringed</label>
+  <textarea asp-for="Notice.Work" required maxlength="4000"></textarea>
+  <label for="Notice_Material">What on that title infringes it, specifically enough for us to find it</label>
+  <textarea asp-for="Notice.Material" required maxlength="4000"></textarea>
+  <label for="Notice_Name">Your full legal name</label>
+  <input asp-for="Notice.Name" required maxlength="320" autocomplete="name">
+  <label for="Notice_Email">Email address</label>
+  <input asp-for="Notice.Email" type="email" required maxlength="320" autocomplete="email">
+  <label for="Notice_Contact">Postal address or telephone number</label>
+  <textarea asp-for="Notice.Contact" required maxlength="4000"></textarea>
+  <label><input asp-for="Notice.GoodFaith" type="checkbox"> I have a good-faith belief that use of the material in the manner complained of is not authorized by the copyright owner, its agent, or the law.</label>
+  <label><input asp-for="Notice.Accurate" type="checkbox"> The information in this notice is accurate, and under penalty of perjury, I am authorized to act on behalf of the owner of an exclusive right that is allegedly infringed.</label>
+  <label for="Notice_Signature">Signature: type your full name</label>
+  <input asp-for="Notice.Signature" required maxlength="320">
+  <button type="submit">Send notice</button>
+</form>

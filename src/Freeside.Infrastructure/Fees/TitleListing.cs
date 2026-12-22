@@ -41,6 +41,11 @@ public sealed class TitleListing(FreesideDbContext db, IUnitOfWork unitOfWork, I
     /// </summary>
     public async Task<TitleStatus> ListAsync(Guid developerId, Guid titleId, string actor, string correlationId, bool ownershipAttested, CancellationToken cancellationToken = default)
     {
+        if (await db.Set<Dmca.DmcaNotice>().AnyAsync(n => n.TitleId == titleId && (n.Status == Dmca.DmcaStatus.Upheld || n.Status == Dmca.DmcaStatus.CounterNoticed || n.Status == Dmca.DmcaStatus.CourtAction), cancellationToken).ConfigureAwait(false))
+        {
+            throw new ListingRefusedException("A DMCA notice holds this title off sale. See your developer dashboard to send a counter-notice.");
+        }
+
         if (!await payments.ListingFeePaidAsync(titleId, cancellationToken).ConfigureAwait(false))
         {
             throw new ListingRefusedException("Pay this title's $100 listing fee first. It's credited to your fee account.");

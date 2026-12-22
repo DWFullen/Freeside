@@ -32,6 +32,7 @@ public enum ReviewKind
     PlatformPayment = 7,
     TitleSample = 8,
     TitleName = 9,
+    Dmca = 10,
 }
 
 /// <summary>An operator's answer to an item. Which ones apply depends on the kind (<see cref="ReviewItem.Actions"/>).</summary>
@@ -45,6 +46,8 @@ public enum ReviewAction
     End = 6,
     Unlock = 7,
     Acknowledge = 8,
+    CourtAction = 9,
+    Withdraw = 10,
 }
 
 /// <summary>One thing waiting for an operator. <see cref="Key"/> names it within its kind.</summary>
@@ -169,7 +172,7 @@ public sealed partial class OperatorReviews(
         foreach (var row in await OpenLedgerItemsAsync(SalesPauses.SubjectType, SalesPauses.Started, SalesPauses.Ended, byState: true, cancellationToken).ConfigureAwait(false))
         {
             // Only the reasons a person ends; the others end themselves when the cause is fixed.
-            if (row.NextState is PauseReasons.RefundStrikes or PauseReasons.UnauthorizedReturn)
+            if (row.NextState is PauseReasons.RefundStrikes or PauseReasons.UnauthorizedReturn or PauseReasons.RepeatInfringer)
             {
                 items.Add(new(ReviewKind.SalesPause, $"{row.SubjectId}:{row.NextState}", $"Sales paused for {Dev(Guid.Parse(row.SubjectId))}", $"{row.NextState}: {row.Reason}", row.OccurredAt, [ReviewAction.End]));
             }
@@ -193,6 +196,14 @@ public sealed partial class OperatorReviews(
                     items.Add(new(ReviewKind.TitleName, row.SubjectId, $"{t.Name} by {Dev(t.DeveloperId)}", row.Reason ?? "", row.OccurredAt, [ReviewAction.Approve, ReviewAction.Reject]));
                 }
             }
+        }
+
+        foreach (var n in await services.GetRequiredService<Dmca.DmcaNotices>().OpenAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var titleName = await db.Titles.AsNoTracking().Where(t => t.Id == n.TitleId).Select(t => t.Name).SingleAsync(cancellationToken).ConfigureAwait(false);
+            items.Add(n.Status == Dmca.DmcaStatus.Received
+                ? new(ReviewKind.Dmca, n.Id.ToString("D"), $"DMCA notice: {titleName} by {Dev(n.DeveloperId)}", $"From {n.ComplainantName}. Work: {n.Work} Material: {n.Material} Signed: {n.Signature}. Accept upholds it (off sale); Reject if an element of 17 U.S.C. § 512(c)(3) is missing.", n.ReceivedAt, [ReviewAction.Accept, ReviewAction.Reject, ReviewAction.Withdraw])
+                : new(ReviewKind.Dmca, n.Id.ToString("D"), $"DMCA counter-notice: {titleName} by {Dev(n.DeveloperId)}", $"Back on sale after {n.ReinstateAfter:yyyy-MM-dd} unless the complainant reports a court action.", n.UpdatedAt, [ReviewAction.CourtAction, ReviewAction.Withdraw]));
         }
 
         var answered = (await db.Set<ReviewAnswer>().AsNoTracking()
@@ -262,6 +273,17 @@ public sealed partial class OperatorReviews(
             case ReviewKind.PayoutLock:
                 var payouts = services.GetService<PayoutConfigs>() ?? throw new ReviewRefusedException("Signed payouts aren't configured here.");
                 await payouts.UnlockChangesAsync(Guid.Parse(key), operatorId, reason, cancellationToken).ConfigureAwait(false);
+                break;
+            case ReviewKind.Dmca:
+                var dmca = services.GetRequiredService<Dmca.DmcaNotices>();
+                var noticeId = Guid.Parse(key);
+                await (action switch
+                {
+                    ReviewAction.Accept => dmca.UpholdAsync(noticeId, operatorId, reason, cancellationToken),
+                    ReviewAction.Reject => dmca.RejectAsync(noticeId, operatorId, reason, cancellationToken),
+                    ReviewAction.CourtAction => dmca.CourtActionAsync(noticeId, operatorId, reason, cancellationToken),
+                    _ => dmca.WithdrawAsync(noticeId, operatorId, reason, cancellationToken),
+                }).ConfigureAwait(false);
                 break;
             case ReviewKind.TitleName:
                 await DecideNameAsync(Guid.Parse(key), action == ReviewAction.Approve, operatorId, reason, cancellationToken).ConfigureAwait(false);

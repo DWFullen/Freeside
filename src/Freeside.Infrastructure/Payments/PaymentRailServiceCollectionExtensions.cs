@@ -131,6 +131,7 @@ public static class PaymentRailServiceCollectionExtensions
         Tax.TaxServiceCollectionExtensions.AddFreesideSalesTaxReport(services);
         services.AddFreesideReconciliation();
         Operations.OperationsServiceCollectionExtensions.AddFreesideReviewQueue(services);
+        Dmca.DmcaServiceCollectionExtensions.AddFreesideDmca(services);
         services.TryAddScoped<Refunds.RefundRequests>();
         services.TryAddScoped<Refunds.RefundExecution>();
         services.TryAddScoped<Refunds.RefundSla>();

@@ -26,7 +26,10 @@ public static class PauseReasons
     /// <summary>Three refund SLA strikes (project.md §4.7, #119). An operator reviews and ends it.</summary>
     public const string RefundStrikes = "refund-strikes";
 
-    public static readonly IReadOnlyList<string> All = [ReturnNotFixed, UnauthorizedReturn, GraceExceeded, RefundStrikes];
+    /// <summary>Repeated DMCA notices that hold (#128; 17 U.S.C. § 512(i)). An operator reviews and ends it.</summary>
+    public const string RepeatInfringer = "repeat-infringer";
+
+    public static readonly IReadOnlyList<string> All = [ReturnNotFixed, UnauthorizedReturn, GraceExceeded, RefundStrikes, RepeatInfringer];
 }
 
 /// <summary>
@@ -75,26 +78,31 @@ public sealed partial class SalesPauses(
     /// <summary>Opens <paramref name="reason"/>. Returns false if it was already open.</summary>
     public async Task<bool> StartAsync(Guid developerId, string reason, string detail, string actor, string correlationId, CancellationToken cancellationToken = default)
     {
+        var started = false;
+        await unitOfWork.ExecuteAsync(
+            async ct => started = await StartWithinAsync(developerId, reason, detail, actor, correlationId, ct).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+        return started;
+    }
+
+    /// <summary>As <see cref="StartAsync"/>, inside the caller's unit of work.</summary>
+    public async Task<bool> StartWithinAsync(Guid developerId, string reason, string detail, string actor, string correlationId, CancellationToken cancellationToken = default)
+    {
         RequireReason(reason);
         if ((await OpenAsync(developerId, cancellationToken).ConfigureAwait(false)).Contains(reason))
         {
             return false;
         }
 
-        await unitOfWork.ExecuteAsync(
-            async ct =>
-            {
-                var developer = await db.Developers.SingleAsync(d => d.Id == developerId, ct).ConfigureAwait(false);
-                var now = time.GetUtcNow();
-                await ledger.AppendAsync(Entry(developerId, Started, reason, detail, actor, correlationId, now), ct).ConfigureAwait(false);
-                if (developer.Status == DeveloperStatus.Active)
-                {
-                    developer.Pause(now);
-                }
+        var developer = await db.Developers.SingleAsync(d => d.Id == developerId, cancellationToken).ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        await ledger.AppendAsync(Entry(developerId, Started, reason, detail, actor, correlationId, now), cancellationToken).ConfigureAwait(false);
+        if (developer.Status == DeveloperStatus.Active)
+        {
+            developer.Pause(now);
+        }
 
-                outbox.Add(PausedMessageType, JsonSerializer.Serialize(new SalesPaused(developerId, reason, detail, now)), correlationId);
-            },
-            cancellationToken).ConfigureAwait(false);
+        outbox.Add(PausedMessageType, JsonSerializer.Serialize(new SalesPaused(developerId, reason, detail, now)), correlationId);
         LogPaused(logger, developerId, reason, detail);
         return true;
     }

@@ -1,0 +1,78 @@
+@page "/operator"
+@model Freeside.Web.Pages.Operations.IndexModel
+@using Freeside.Infrastructure.Operations
+@{
+    ViewData["Title"] = "Review queue";
+}
+<h1>Review queue</h1>
+
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+@if (Model.Message is not null)
+{
+  <p role="status">@Model.Message</p>
+}
+
+@if (!Model.HasPasskey)
+{
+  <p role="alert" data-testid="needs-passkey">Operators need a passkey. <a href="/account">Add one to your account</a>, then come back.</p>
+  return;
+}
+
+@if (Model.SteppedUp)
+{
+  <p data-testid="stepped-up">✓ Confirmed with your passkey for the next few minutes.</p>
+}
+else
+{
+  <form method="post" asp-page-handler="StepUp" data-passkey="get" data-options-url="@Url.Page("/Operations/Index", "StepUpOptions")">
+    <p>Answering an item needs your passkey.</p>
+    <input type="hidden" name="CredentialJson">
+    <button type="submit">Confirm with my passkey</button>
+    <p data-passkey-error role="alert" hidden></p>
+  </form>
+}
+
+@if (Model.Items.Count == 0)
+{
+  <p data-testid="empty">Nothing is waiting for review.</p>
+}
+else
+{
+  <p>@Model.Items.Count waiting, oldest first. Every answer is recorded on the ledger with your name and reason.</p>
+  <table data-testid="queue">
+    <thead><tr><th>Since</th><th>Kind</th><th>Item</th><th>Detail</th><th>Answer</th></tr></thead>
+    <tbody>
+    @foreach (var item in Model.Items)
+    {
+      <tr data-kind="@item.Kind" data-key="@item.Key">
+        <td>@item.Since.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</td>
+        <td>@item.Kind</td>
+        <td>@item.Subject</td>
+        <td>@item.Detail</td>
+        <td>
+          @if (item.Actions.Count == 0)
+          {
+            <span>Follow the runbook; the rail's next state closes it.</span>
+          }
+          else
+          {
+            <form method="post" asp-page-handler="Resolve">
+              <input type="hidden" name="Kind" value="@item.Kind">
+              <input type="hidden" name="Key" value="@item.Key">
+              <label>Reason <input name="Reason" required maxlength="500"></label>
+              @foreach (var action in item.Actions)
+              {
+                <button type="submit" name="ReviewAction" value="@action">@action</button>
+              }
+            </form>
+          }
+        </td>
+      </tr>
+    }
+    </tbody>
+  </table>
+}
+<script src="/js/passkeys.js"></script>

@@ -54,6 +54,11 @@ public sealed class LibraryService(FreesideDbContext db)
             .Where(b => titleIds.Contains(b.TitleId))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
+        // Every build stays listed, older versions included, unless its developer withdrew it
+        // before anyone downloaded it (#103).
+        var withdrawn = await Catalog.BuildRetention.WithdrawnAsync(db, [.. builds.Select(b => b.Id)], cancellationToken).ConfigureAwait(false);
+        builds.RemoveAll(b => withdrawn.Contains(b.Id));
+
         return [.. owned
             .GroupBy(o => o.TitleId)
             .Select(g => new LibraryTitle(

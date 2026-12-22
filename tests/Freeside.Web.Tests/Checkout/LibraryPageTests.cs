@@ -294,6 +294,52 @@ public sealed partial class LibraryPageTests(AuthServices services)
         Assert.Contains("already signed", resign.MessageText, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Only_a_never_downloaded_older_build_can_be_withdrawn_and_it_can_be_restored_within_the_grace_period()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        await using var factory = new AuthWebFactory(services, new Dictionary<string, string?>(_fakes) { ["Artifacts:Adapter"] = "Fake" }) { Clock = clock };
+        using var client = factory.CreateClient();
+        var account = await SignedIn.AccountAsync(services, client);
+        var (title, _) = await BuyAsync(factory, client);
+        var titleId = await CheckoutSeed.TitleIdAsync(services.AppConnectionString, title);
+        var downloaded = await CheckoutSeed.AddBuildAsync(services.AppConnectionString, titleId, BuildOs.Linux, "1.0");
+        var unused = await CheckoutSeed.AddBuildAsync(services.AppConnectionString, titleId, BuildOs.Linux, "1.1");
+        var current = await CheckoutSeed.AddBuildAsync(services.AppConnectionString, titleId, BuildOs.Linux, "1.2");
+        Core.Orders.EntitlementHolder[] holders = [Core.Orders.EntitlementHolder.ForAccount(account)];
+
+        using var scope = factory.Services.CreateScope();
+        var retention = scope.ServiceProvider.GetRequiredService<Infrastructure.Catalog.BuildRetention>();
+        var downloads = scope.ServiceProvider.GetRequiredService<Infrastructure.Artifacts.DownloadService>();
+        Assert.NotNull((await downloads.AuthorizeAsync(holders, downloaded, Ct)).Url);
+
+        var refusals = new List<string>();
+        foreach (var build in new[] { downloaded, current })
+        {
+            refusals.Add((await Assert.ThrowsAsync<Infrastructure.Catalog.BuildRetentionRefusedException>(() => retention.WithdrawAsync(title.DeveloperId, build, "test", null, Ct))).Message);
+        }
+
+        Assert.Contains("downloaded", refusals[0], StringComparison.Ordinal);
+        Assert.Contains("current build", refusals[1], StringComparison.Ordinal);
+        await Assert.ThrowsAsync<Infrastructure.Catalog.BuildRetentionRefusedException>(() => retention.WithdrawAsync(Guid.NewGuid(), unused, "test", null, Ct));
+
+        // Owners see every version until a build is withdrawn; then it is gone from the library and downloads.
+        Assert.Equal(3, Regex.Count(await client.GetStringAsync(_library, Ct), "data-testid=\"build\""));
+        await retention.WithdrawAsync(title.DeveloperId, unused, "test", "wrong file", Ct);
+        Assert.Equal(2, Regex.Count(await client.GetStringAsync(_library, Ct), "data-testid=\"build\""));
+        Assert.Equal(Infrastructure.Artifacts.DownloadRefusal.NotOwned, (await downloads.AuthorizeAsync(holders, unused, Ct)).Refusal);
+
+        await retention.RestoreAsync(title.DeveloperId, unused, "test", Ct);
+        Assert.Equal(3, Regex.Count(await client.GetStringAsync(_library, Ct), "data-testid=\"build\""));
+
+        await retention.WithdrawAsync(title.DeveloperId, unused, "test", null, Ct);
+        clock.Advance(Infrastructure.Catalog.BuildRetention.Grace + TimeSpan.FromMinutes(1));
+        var late = await Assert.ThrowsAsync<Infrastructure.Catalog.BuildRetentionRefusedException>(() => retention.RestoreAsync(title.DeveloperId, unused, "test", Ct));
+        Assert.Contains("30 days", late.Message, StringComparison.Ordinal);
+        Assert.Equal(3L, await PostgresFixture.ScalarAsync<long>(services.Postgres.SuperuserConnectionString,
+            $"SELECT count(*) FROM ledger_entries WHERE entry_type = 'build.retention' AND subject_id = '{unused}'"));
+    }
+
     private async Task<(CheckoutSeed.SeededTitle Title, string? ClaimCode)> BuyAsync(AuthWebFactory factory, HttpClient client)
     {
         var title = await CheckoutSeed.ListedTitleAsync(services.AppConnectionString, PriceAmount.Usd(500));

@@ -20,6 +20,11 @@ else
     before buyers can download it. Published builds are never replaced: upload changes as a new version.
     If the upload stops, choose the same file again to resume.
   </p>
+  <p>
+    Once a file is hashed, sign its manifest with your Nostr key (the one your site's
+    <code>/.well-known/nostr.json</code> serves). Buyers get the signed manifest and SHA-256
+    checksum with every download, so they can check the file offline.
+  </p>
   <form id="upload-form" data-start-url="?handler=Start" data-status-url="?handler=Status" data-complete-url="?handler=Complete">
     @Html.AntiForgeryToken()
     <label for="title">Title</label>
@@ -52,8 +57,8 @@ else
 }
 else
 {
-  <table data-testid="uploads">
-    <thead><tr><th>File</th><th>OS</th><th>Version</th><th>State</th></tr></thead>
+  <table data-testid="uploads" id="uploads" data-template-url="?handler=ManifestTemplate" data-manifest-url="?handler=Manifest">
+    <thead><tr><th>File</th><th>OS</th><th>Version</th><th>SHA-256</th><th>State</th><th>Manifest</th></tr></thead>
     <tbody>
       @foreach (var upload in Model.Recent)
       {
@@ -61,11 +66,37 @@ else
           <td>@upload.FileName</td>
           <td>@upload.Os</td>
           <td>@upload.Version</td>
+          <td><code>@upload.Sha256</code></td>
           <td>@upload.State@(upload.RejectReason is null ? "" : $": {upload.RejectReason}")</td>
+          <td>
+            @if (upload.ManifestJson is not null)
+            {
+              <text>Signed</text>
+            }
+            else if (upload.State == Freeside.Core.Uploads.UploadState.Scanning && upload.Sha256 is not null)
+            {
+              <button type="button" data-sign="@upload.Id">Sign with Nostr extension</button>
+              <details>
+                <summary>Sign another way</summary>
+                <p>Sign the template with any Nostr signer and paste the signed event.</p>
+                <button type="button" data-show-template="@upload.Id">Show template</button>
+                <pre data-template-for="@upload.Id"></pre>
+                <label for="event-@upload.Id">Signed event</label>
+                <textarea id="event-@upload.Id" data-event-for="@upload.Id" rows="4" maxlength="@Freeside.Infrastructure.Payouts.Signed.NostrEvent.MaxJsonLength"></textarea>
+                <button type="button" data-submit="@upload.Id">Submit</button>
+              </details>
+            }
+          </td>
         </tr>
       }
     </tbody>
   </table>
+  <p id="manifest-progress" role="status" aria-live="polite"></p>
+  @if (!Model.Enabled || Model.Titles.Count == 0)
+  {
+    @Html.AntiForgeryToken()
+  }
 }
 
 <script src="~/js/upload.js" asp-append-version="true"></script>
+<script src="~/js/manifest.js" asp-append-version="true"></script>

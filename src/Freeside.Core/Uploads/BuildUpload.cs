@@ -102,6 +102,12 @@ public sealed class BuildUpload
     /// <summary>The rejection broke the upload rules (type, size, malware, manifest), so it counts towards review (#105).</summary>
     public bool Violation { get; private set; }
 
+    /// <summary>When the malware scan came back clean (#106), or null.</summary>
+    public DateTimeOffset? ScanCleanAt { get; private set; }
+
+    /// <summary>The developer's signed manifest for these bytes (#107), a Nostr event, once accepted.</summary>
+    public string? ManifestJson { get; private set; }
+
     /// <summary>The build it became, once promoted.</summary>
     public Guid? BuildId { get; private set; }
 
@@ -149,7 +155,38 @@ public sealed class BuildUpload
         FileKind = fileKind;
     }
 
-    public void MarkVerified(DateTimeOffset now) => Move(UploadState.Scanning, UploadState.Verified, now);
+    public void MarkScanClean(DateTimeOffset now)
+    {
+        RequireState(UploadState.Scanning);
+        ScanCleanAt ??= now;
+    }
+
+    /// <summary>Keeps the developer's signed manifest, already checked against these bytes.</summary>
+    public void AttachManifest(string eventJson)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(eventJson);
+        RequireState(UploadState.Scanning);
+        ManifestJson = eventJson;
+    }
+
+    /// <summary>Both the scan and the manifest passed (#106, #107).</summary>
+    public void MarkVerified(DateTimeOffset now)
+    {
+        if (ScanCleanAt is null || ManifestJson is null)
+        {
+            throw new InvalidOperationException($"Upload {Id} needs a clean scan and a signed manifest first.");
+        }
+
+        Move(UploadState.Scanning, UploadState.Verified, now);
+    }
+
+    private void RequireState(UploadState state)
+    {
+        if (State != state)
+        {
+            throw new InvalidOperationException($"Upload {Id} is {State}, not {state}.");
+        }
+    }
 
     public void MarkPromoted(Guid buildId, DateTimeOffset now)
     {

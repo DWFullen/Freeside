@@ -23,3 +23,5 @@ Rules:
 | [0010](0010-payout-config-signing-nostr.md) | Payout config signing with Nostr keys pinned by NIP-05 | Accepted | — |
 | [0011](0011-account-authenticator-model.md) | Account and authenticator model, and the permanent Lightning Login host | Proposed | — |
 | [0012](0012-terraform-avm-state-backend.md) | Terraform with Azure Verified Modules, the state backend, and secrets kept out of state | Accepted | — |
+| [0013](0013-btcpay-on-operator-start9-node.md) | BTCPay Server runs on the operator's Start9 node, not in Azure | Accepted | — |
+| [0014](0014-build-manifest-signing.md) | Build manifests are signed by the developer's pinned Nostr key | Accepted | — |

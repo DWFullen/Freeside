@@ -1,3 +1,4 @@
+using Freeside.Core.Bitcoin;
 using Freeside.Core.Catalog;
 using Freeside.Core.Ledger;
 using Freeside.Core.Persistence;
@@ -5,8 +6,12 @@ using Freeside.Core.Uploads;
 using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Ledger;
 using Freeside.Infrastructure.Messaging;
+using Freeside.Infrastructure.Payouts;
+using Freeside.Infrastructure.Payouts.Signed;
 using Freeside.Infrastructure.Persistence;
 using Freeside.Infrastructure.Tests.Payments;
+using Freeside.Infrastructure.Tests.Payouts;
+using Freeside.Infrastructure.Tests.Payouts.Signed;
 using Freeside.Infrastructure.Uploads;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
@@ -15,16 +20,19 @@ using Microsoft.Extensions.Options;
 
 namespace Freeside.Infrastructure.Tests.Uploads;
 
-/// <summary>Type by content, size limits and review after repeated violations (#105), on the local fake quarantine.</summary>
+/// <summary>Type by content, size limits, review after repeated violations (#105), the malware scan (#106) and signed manifests (#107), on the local fake quarantine.</summary>
 [Collection(nameof(PostgresDatabase))]
 public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
 {
     private const long _blockSize = 1024 * 1024;
+    private const string _host = "freesidegames.example";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly Clock _clock = new(DateTimeOffset.UtcNow);
     private readonly string _root = Path.Combine(Path.GetTempPath(), "freeside-checks-" + Guid.NewGuid().ToString("N"));
+    private readonly Nip05Sites _sites = new();
+    private readonly Dictionary<Guid, (string Nip05, byte[] Secret)> _keys = [];
     private ServiceProvider _services = null!;
 
     public ValueTask InitializeAsync()
@@ -57,6 +65,13 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         services.AddScoped<UploadPipeline>();
         services.AddSingleton<FakeMalwareScanResults>();
         services.AddSingleton<IMalwareScanResults>(p => p.GetRequiredService<FakeMalwareScanResults>());
+        services.AddSingleton(Options.Create(new BitcoinOptions { Network = "regtest" }));
+        services.AddSingleton<IOptionsMonitor<SignedPayoutOptions>>(new OptionsBox<SignedPayoutOptions>(new SignedPayoutOptions { Host = _host, ChangeDelay = TimeSpan.FromHours(72), RelayAdapter = SignedPayoutOptions.FakeRelays }));
+        services.AddSingleton<IHttpClientFactory>(_sites);
+        services.AddSingleton<Nip05Resolver>();
+        services.AddSingleton<INostrRelays>(new FakeNostrRelays());
+        services.AddScoped<OnchainPayoutIntake>();
+        services.AddScoped<PayoutConfigs>();
         _services = services.BuildServiceProvider(validateScopes: true);
         return ValueTask.CompletedTask;
     }
@@ -181,23 +196,152 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
 
         await RunPipelineAsync();
         Assert.Equal(UploadState.Uploaded, (await UploadRowAsync(id)).State);
+        await Assert.ThrowsAsync<UploadRefusedException>(() => With<BuildUploads, ManifestTemplate>(u => u.ManifestTemplateAsync(account, id, Ct)));
 
         _clock.Advance(TimeSpan.FromMinutes(36));
+        await RunPipelineAsync();
+        Assert.NotNull((await UploadRowAsync(id)).ScanCleanAt);
+        await SignAsync(account, id);
         await RunPipelineAsync();
         Assert.Equal(UploadState.Verified, (await UploadRowAsync(id)).State);
     }
 
     [Fact]
-    public async Task A_clean_scan_verifies_the_build()
+    public async Task A_clean_scan_waits_for_the_signed_manifest_then_verifies()
     {
         var (account, title) = await SeedAsync();
         var id = await UploadAsync(account, title, BuildOs.Windows, "1.0", "game.zip", Zip(100));
 
         await RunPipelineAsync();
+        var scanned = await UploadRowAsync(id);
+        Assert.Equal(UploadState.Scanning, scanned.State);
+        Assert.NotNull(scanned.ScanCleanAt);
+        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM ledger_entries WHERE subject_id = '{id}' AND entry_type = 'build-upload.scan-clean' AND reason LIKE 'malware scan: No threats found%'"));
+
+        await SignAsync(account, id);
+        await RunPipelineAsync();
 
         var upload = await UploadRowAsync(id);
         Assert.Equal(UploadState.Verified, upload.State);
-        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM ledger_entries WHERE subject_id = '{id}' AND next_state = 'Verified' AND reason LIKE 'malware scan: No threats found%'"));
+        var manifest = NostrEvent.Parse(upload.ManifestJson!);
+        Assert.Equal(BuildManifest.Sums(upload.Sha256!, "game.zip"), manifest.Content);
+        Assert.Equal(PubKeyOf(account), manifest.PubKey);
+        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM ledger_entries WHERE subject_id = '{id}' AND entry_type = 'build-upload.manifest'"));
+    }
+
+    [Fact]
+    public async Task A_manifest_signed_before_the_scan_finishes_is_kept_until_it_does()
+    {
+        var (account, title) = await SeedAsync();
+        var id = await UploadAsync(account, title, BuildOs.Windows, "1.0", "game.zip", Zip(100));
+        _services.GetRequiredService<FakeMalwareScanResults>().Set(BuildUpload.BlobNameFor(id), new ScanVerdict(ScanOutcome.Pending, "not yet"));
+
+        await RunPipelineAsync();
+        await SignAsync(account, id);
+        await RunPipelineAsync();
+        Assert.Equal(UploadState.Scanning, (await UploadRowAsync(id)).State);
+
+        _services.GetRequiredService<FakeMalwareScanResults>().Set(BuildUpload.BlobNameFor(id), new ScanVerdict(ScanOutcome.Clean, "No threats found"));
+        await RunPipelineAsync();
+        Assert.Equal(UploadState.Verified, (await UploadRowAsync(id)).State);
+    }
+
+    [Fact]
+    public async Task A_manifest_naming_other_bytes_rejects_the_upload_as_a_violation()
+    {
+        var (account, title) = await SeedAsync();
+        var id = await UploadAsync(account, title, BuildOs.Windows, "1.0", "game.zip", Zip(100));
+        await RunPipelineAsync();
+
+        var other = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Zip(101)));
+        var status = await SignAsync(account, id, tags => Replace(tags, "file", ["file", other, "100", "game.zip"]), content: BuildManifest.Sums(other, "game.zip"));
+
+        Assert.Equal(UploadState.Rejected, status.State);
+        var upload = await UploadRowAsync(id);
+        Assert.True(upload.Violation);
+        Assert.Contains("doesn't match the signed manifest", upload.RejectReason, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<FileNotFoundException>(async () => await (await Store().OpenReadAsync(upload.BlobName, Ct)).DisposeAsync());
+    }
+
+    [Theory]
+    [InlineData("other-key", "isn't signed by your registered Nostr key")]
+    [InlineData("bad-signature", "signature doesn't verify")]
+    [InlineData("other-host", "different host")]
+    [InlineData("other-title", "different title")]
+    [InlineData("other-os", "different os")]
+    [InlineData("other-version", "different version")]
+    [InlineData("two-files", "exactly one file")]
+    [InlineData("sums-mismatch", "checksum line doesn't match")]
+    [InlineData("other-kind", "isn't a build manifest")]
+    [InlineData("pin-gone", "doesn't serve your registered key")]
+    public async Task A_manifest_that_isnt_for_this_build_from_this_developer_is_refused_and_changes_nothing(string attack, string reason)
+    {
+        var (account, title) = await SeedAsync();
+        var id = await UploadAsync(account, title, BuildOs.Windows, "1.0", "game.zip", Zip(100));
+        await RunPipelineAsync();
+
+        var refusal = await Assert.ThrowsAsync<UploadRefusedException>(() => attack switch
+        {
+            "other-key" => SignAsync(account, id, secret: SignedConfigs.RandomSecret()),
+            "bad-signature" => TamperedAsync(account, id),
+            "other-host" => SignAsync(account, id, tags => Replace(tags, "host", ["host", "staging.example"])),
+            "other-title" => SignAsync(account, id, tags => Replace(tags, "title", ["title", Guid.NewGuid().ToString("D")])),
+            "other-os" => SignAsync(account, id, tags => Replace(tags, "os", ["os", "Linux"])),
+            "other-version" => SignAsync(account, id, tags => Replace(tags, "version", ["version", "0.9"])),
+            "two-files" => SignAsync(account, id, tags => [.. tags, tags.Single(t => t[0] == "file")]),
+            "sums-mismatch" => SignAsync(account, id, content: "0000 *game.zip\n"),
+            "other-kind" => SignAsync(account, id, kind: 1),
+            "pin-gone" => PinGoneThenSignAsync(account, id),
+            _ => throw new ArgumentOutOfRangeException(nameof(attack)),
+        });
+
+        Assert.Contains(reason, refusal.Message, StringComparison.Ordinal);
+        var upload = await UploadRowAsync(id);
+        Assert.Equal(UploadState.Scanning, upload.State);
+        Assert.Null(upload.ManifestJson);
+        Assert.False(upload.Violation);
+    }
+
+    [Fact]
+    public async Task A_manifest_is_taken_once()
+    {
+        var (account, title) = await SeedAsync();
+        var id = await UploadAsync(account, title, BuildOs.Windows, "1.0", "game.zip", Zip(100));
+        await RunPipelineAsync();
+        await SignAsync(account, id);
+
+        await Assert.ThrowsAsync<UploadRefusedException>(() => SignAsync(account, id));
+    }
+
+    [Fact]
+    public async Task Another_developer_cannot_sign_or_see_the_template()
+    {
+        var (account, title) = await SeedAsync();
+        var (stranger, _) = await SeedAsync();
+        var id = await UploadAsync(account, title, BuildOs.Windows, "1.0", "game.zip", Zip(100));
+        await RunPipelineAsync();
+
+        await Assert.ThrowsAnyAsync<Exception>(() => With<BuildUploads, ManifestTemplate>(u => u.ManifestTemplateAsync(stranger, id, Ct)));
+        Assert.Null((await UploadRowAsync(id)).ManifestJson);
+    }
+
+    [Fact]
+    public async Task No_manifest_in_time_rejects_the_upload_without_a_violation()
+    {
+        var (account, title) = await SeedAsync();
+        var id = await UploadAsync(account, title, BuildOs.Windows, "1.0", "game.zip", Zip(100));
+        await RunPipelineAsync();
+
+        _clock.Advance(TimeSpan.FromDays(7) - TimeSpan.FromMinutes(1));
+        await RunPipelineAsync();
+        Assert.Equal(UploadState.Scanning, (await UploadRowAsync(id)).State);
+
+        _clock.Advance(TimeSpan.FromMinutes(2));
+        await RunPipelineAsync();
+        var upload = await UploadRowAsync(id);
+        Assert.Equal(UploadState.Rejected, upload.State);
+        Assert.False(upload.Violation);
+        Assert.Contains("No signed manifest arrived in time", upload.RejectReason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -323,6 +467,43 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
 
     private Task<long> CountAsync(string sql) => PostgresFixture.ScalarAsync<long>(postgres.SuperuserConnectionString, sql);
 
+    private string PubKeyOf(Guid account) => SignedConfigs.PubKeyOf(_keys[account].Secret);
+
+    private Task<ManifestTemplate> SignedTemplate(Guid account, Guid id) => With<BuildUploads, ManifestTemplate>(u => u.ManifestTemplateAsync(account, id, Ct));
+
+    private async Task<UploadStatus> SignAsync(
+        Guid account,
+        Guid id,
+        Func<IReadOnlyList<IReadOnlyList<string>>, IReadOnlyList<IReadOnlyList<string>>>? tweak = null,
+        string? content = null,
+        int? kind = null,
+        byte[]? secret = null)
+    {
+        var template = await SignedTemplate(account, id);
+        var tags = tweak is null ? template.Tags : tweak(template.Tags);
+        var signed = NostrEvent.Sign(secret ?? _keys[account].Secret, template.CreatedAt, kind ?? template.Kind, tags, content ?? template.Content);
+        return await SubmitRawAsync(account, id, signed.ToJson());
+    }
+
+    private Task<UploadStatus> SubmitRawAsync(Guid account, Guid id, string json) =>
+        With<BuildUploads, UploadStatus>(u => u.SubmitManifestAsync(account, id, json, Ct));
+
+    private async Task<UploadStatus> TamperedAsync(Guid account, Guid id)
+    {
+        var template = await SignedTemplate(account, id);
+        var signed = NostrEvent.Sign(_keys[account].Secret, template.CreatedAt, template.Kind, template.Tags, template.Content);
+        return await SubmitRawAsync(account, id, signed.ToJson().Replace("game.zip", "game.ZIP", StringComparison.Ordinal));
+    }
+
+    private async Task<UploadStatus> PinGoneThenSignAsync(Guid account, Guid id)
+    {
+        _sites.Serve(_keys[account].Nip05, System.Net.HttpStatusCode.NotFound, "{}");
+        return await SignAsync(account, id);
+    }
+
+    private static IReadOnlyList<IReadOnlyList<string>> Replace(IReadOnlyList<IReadOnlyList<string>> tags, string name, IReadOnlyList<string> with) =>
+        [.. tags.Select(t => t[0] == name ? with : t)];
+
     private async Task<Guid> DeveloperOfAsync(Guid account)
     {
         await using var db = PostgresFixture.CreateContext(postgres.SuperuserConnectionString);
@@ -340,6 +521,16 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         db.Developers.Add(developer);
         db.Titles.Add(title);
         await db.SaveChangesAsync(Ct);
+
+        var secret = SignedConfigs.RandomSecret();
+        var nip05 = $"_@{developer.Id:N}.example";
+        _sites.Pin(nip05, SignedConfigs.PubKeyOf(secret));
+        await using (var scope = _services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PayoutConfigs>().BindAsync(developer.Id, nip05, SignedConfigs.PubKeyOf(secret), "onboarding", "corr-bind", Ct);
+        }
+
+        _keys[user.Id] = (nip05, secret);
         return (user.Id, title.Id);
     }
 

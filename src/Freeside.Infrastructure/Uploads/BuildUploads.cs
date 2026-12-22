@@ -39,6 +39,9 @@ public sealed record UploadStatus(
     IReadOnlyCollection<string> UploadedBlocks,
     UploadTarget? Target);
 
+/// <summary>An unsigned Nostr event for the developer's signer: <c>pubkey</c>, <c>id</c> and <c>sig</c> are theirs to add.</summary>
+public sealed record ManifestTemplate(int Kind, long CreatedAt, IReadOnlyList<IReadOnlyList<string>> Tags, string Content);
+
 /// <summary>
 /// Resumable build uploads into quarantine (#104; project.md §3.1, §8). The developer's browser
 /// writes fixed-size blocks straight to the quarantine store with a write-only grant; this service
@@ -195,6 +198,82 @@ public sealed partial class BuildUploads(
 
         return Status(upload, settings, [], null);
     }
+
+    /// <summary>The unsigned manifest event for the developer's signer (NIP-07), once the upload is hashed (#107).</summary>
+    public async Task<ManifestTemplate> ManifestTemplateAsync(Guid accountId, Guid uploadId, CancellationToken cancellationToken = default)
+    {
+        var upload = await OwnAsync(accountId, uploadId, cancellationToken).ConfigureAwait(false);
+        if (upload.State != UploadState.Scanning || upload.Sha256 is null || upload.ManifestJson is not null)
+        {
+            throw new UploadRefusedException("This upload isn't waiting for a signed manifest.");
+        }
+
+        var host = Signing().Host ?? throw new UploadRefusedException("Manifests can't be signed right now.");
+        var (tags, content) = BuildManifest.Template(host, upload);
+        return new ManifestTemplate(BuildManifest.Kind, time.GetUtcNow().ToUnixTimeSeconds(), tags, content);
+    }
+
+    /// <summary>
+    /// Takes the developer's signed manifest (#107). One that isn't valid for this build or isn't
+    /// signed by their pinned key is refused and changes nothing; a valid one whose file isn't the
+    /// uploaded bytes rejects the upload.
+    /// </summary>
+    public async Task<UploadStatus> SubmitManifestAsync(Guid accountId, Guid uploadId, string eventJson, CancellationToken cancellationToken = default)
+    {
+        var settings = options.CurrentValue;
+        var upload = await OwnAsync(accountId, uploadId, cancellationToken).ConfigureAwait(false);
+        if (upload.State != UploadState.Scanning || upload.Sha256 is null || upload.ManifestJson is not null)
+        {
+            throw new UploadRefusedException("This upload isn't waiting for a signed manifest.");
+        }
+
+        Payouts.Signed.NostrEvent manifest;
+        try
+        {
+            manifest = Payouts.Signed.NostrEvent.Parse(eventJson);
+        }
+        catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException or ArgumentException)
+        {
+            throw new UploadRefusedException("That isn't a Nostr event.", ex);
+        }
+
+        var signing = Signing();
+        var host = signing.Host ?? throw new UploadRefusedException("Manifests can't be checked right now.");
+        var (pubKey, refusal) = await signing.CurrentKeyAsync(upload.DeveloperId, cancellationToken).ConfigureAwait(false);
+        if (pubKey is null)
+        {
+            throw new UploadRefusedException(refusal!);
+        }
+
+        var (result, reason) = BuildManifest.Check(manifest, host, pubKey, upload);
+        switch (result)
+        {
+            case ManifestCheck.Valid:
+                await unitOfWork.ExecuteAsync(
+                    async ct =>
+                    {
+                        upload.AttachManifest(manifest.ToJson());
+                        await ledger.AppendAsync(Entry(upload, "build-upload.manifest", upload.State, $"signed manifest {manifest.Id} by {manifest.PubKey}", $"account:{accountId:D}"), ct).ConfigureAwait(false);
+                    },
+                    cancellationToken).ConfigureAwait(false);
+                break;
+            case ManifestCheck.BytesDiffer:
+                await RejectAsync(upload, reason, $"account:{accountId:D}", violation: true, cancellationToken).ConfigureAwait(false);
+                if (services.GetService<IQuarantineStore>() is { } store)
+                {
+                    await store.DeleteAsync(upload.BlobName, cancellationToken).ConfigureAwait(false);
+                }
+
+                break;
+            default:
+                throw new UploadRefusedException(reason);
+        }
+
+        return Status(upload, settings, [], null);
+    }
+
+    private Payouts.Signed.PayoutConfigs Signing() =>
+        services.GetService<Payouts.Signed.PayoutConfigs>() ?? throw new UploadRefusedException("Manifests can't be checked right now.");
 
     /// <summary>Rejects uploads left pending past <see cref="UploadOptions.AbandonAfter"/> and deletes their blocks.</summary>
     public async Task<int> AbandonStaleAsync(CancellationToken cancellationToken = default)

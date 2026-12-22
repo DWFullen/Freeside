@@ -739,6 +739,11 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("file_name");
 
+                    b.Property<string>("ManifestJson")
+                        .HasMaxLength(16384)
+                        .HasColumnType("character varying(16384)")
+                        .HasColumnName("manifest_json");
+
                     b.Property<string>("Os")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -749,6 +754,10 @@ namespace Freeside.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("reject_reason");
+
+                    b.Property<DateTimeOffset?>("ScanCleanAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scan_clean_at");
 
                     b.Property<string>("Sha256")
                         .HasMaxLength(64)
@@ -815,6 +824,8 @@ namespace Freeside.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_build_uploads_size", "declared_size > 0");
 
                             t.HasCheckConstraint("ck_build_uploads_state", "state IN ('Pending', 'Uploaded', 'Scanning', 'Verified', 'Promoted', 'Rejected')");
+
+                            t.HasCheckConstraint("ck_build_uploads_verified", "state NOT IN ('Verified', 'Promoted') OR (scan_clean_at IS NOT NULL AND manifest_json IS NOT NULL AND sha256 IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_build_uploads_violation", "NOT violation OR state = 'Rejected'");
                         });

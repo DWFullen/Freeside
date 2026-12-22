@@ -11,7 +11,8 @@ namespace Freeside.Infrastructure.Uploads;
 
 /// <summary>
 /// Moves uploads through quarantine (#105, #106): once an upload's last write grant has expired,
-/// its type and size are checked, then the malware scan decides. A clean scan verifies it;
+/// its type and size are checked, then the malware scan decides. A clean scan plus the
+/// developer's signed manifest (#107) verifies it;
 /// any hit rejects it, deletes the blob and opens a review of the developer's uploads; a failed,
 /// unknown or overdue scan rejects it too (fail closed, AGENTS.md invariant 15).
 /// </summary>
@@ -56,6 +57,12 @@ public sealed partial class UploadPipeline(
 
     private async Task ScanAsync(BuildUpload upload, CancellationToken cancellationToken)
     {
+        if (upload.ScanCleanAt is { } cleanAt)
+        {
+            await AwaitManifestAsync(upload, cleanAt, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var store = services.GetRequiredService<IQuarantineStore>();
         var scanner = services.GetService<IMalwareScanResults>();
         var verdict = scanner is null
@@ -67,10 +74,11 @@ public sealed partial class UploadPipeline(
                 await unitOfWork.ExecuteAsync(
                     async ct =>
                     {
-                        upload.MarkVerified(time.GetUtcNow());
-                        await ledger.AppendAsync(uploads.Entry(upload, "build-upload.state", UploadState.Scanning, $"malware scan: {verdict.Detail}", "scanner"), ct).ConfigureAwait(false);
+                        upload.MarkScanClean(time.GetUtcNow());
+                        await ledger.AppendAsync(uploads.Entry(upload, "build-upload.scan-clean", UploadState.Scanning, $"malware scan: {verdict.Detail}", "scanner"), ct).ConfigureAwait(false);
                     },
                     cancellationToken).ConfigureAwait(false);
+                await AwaitManifestAsync(upload, upload.ScanCleanAt!.Value, cancellationToken).ConfigureAwait(false);
                 return;
 
             case ScanOutcome.Malicious:
@@ -95,6 +103,28 @@ public sealed partial class UploadPipeline(
                 }
 
                 return;
+        }
+    }
+
+    // #107: verified once the developer's signed manifest is in; rejected if it never comes.
+    private async Task AwaitManifestAsync(BuildUpload upload, DateTimeOffset cleanAt, CancellationToken cancellationToken)
+    {
+        if (upload.ManifestJson is not null)
+        {
+            await unitOfWork.ExecuteAsync(
+                async ct =>
+                {
+                    upload.MarkVerified(time.GetUtcNow());
+                    await ledger.AppendAsync(uploads.Entry(upload, "build-upload.state", UploadState.Scanning, "scan clean and signed manifest matches", "system"), ct).ConfigureAwait(false);
+                },
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (time.GetUtcNow() - cleanAt > options.CurrentValue.ManifestTimeout)
+        {
+            await uploads.RejectAsync(upload, "No signed manifest arrived in time. Upload the build again and sign its manifest.", "system", cancellationToken: cancellationToken).ConfigureAwait(false);
+            await services.GetRequiredService<IQuarantineStore>().DeleteAsync(upload.BlobName, cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -793,10 +793,27 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("amount_msat");
 
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
                     b.Property<string>("BuyerNote")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("buyer_note");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset?>("ConfirmBy")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirm_by");
+
+                    b.Property<string>("DeclineReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("decline_reason");
 
                     b.Property<string>("Destination")
                         .IsRequired()
@@ -813,6 +830,10 @@ namespace Freeside.Infrastructure.Migrations
                     b.Property<Guid>("DeveloperId")
                         .HasColumnType("uuid")
                         .HasColumnName("developer_id");
+
+                    b.Property<bool>("Disputed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("disputed");
 
                     b.Property<DateTimeOffset>("DueAt")
                         .HasColumnType("timestamp with time zone")
@@ -848,9 +869,28 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("order_id");
 
+                    b.Property<string>("PaidInvoice")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("paid_invoice");
+
+                    b.Property<string>("Proof")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("proof");
+
+                    b.Property<string>("ProofKind")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("proof_kind");
+
                     b.Property<DateTimeOffset>("RequestedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("requested_at");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -873,6 +913,10 @@ namespace Freeside.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_refund_requests");
 
+                    b.HasIndex("ConfirmBy")
+                        .HasDatabaseName("ix_refund_requests_confirm_by")
+                        .HasFilter("status = 'Sent' AND NOT disputed");
+
                     b.HasIndex("EntitlementId")
                         .IsUnique()
                         .HasDatabaseName("ux_refund_requests_entitlement_live")
@@ -880,6 +924,11 @@ namespace Freeside.Infrastructure.Migrations
 
                     b.HasIndex("OrderId")
                         .HasDatabaseName("ix_refund_requests_order_id");
+
+                    b.HasIndex("Proof")
+                        .IsUnique()
+                        .HasDatabaseName("ux_refund_requests_proof")
+                        .HasFilter("proof IS NOT NULL");
 
                     b.HasIndex("TitleId")
                         .HasDatabaseName("ix_refund_requests_title_id");
@@ -897,6 +946,10 @@ namespace Freeside.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_refund_requests_destination_kind", "destination_kind IN ('OnchainAddress', 'LightningAddress', 'LightningInvoice')");
 
                             t.HasCheckConstraint("ck_refund_requests_eligibility", "eligibility IN ('Floor', 'DeveloperWindow', 'Discretionary')");
+
+                            t.HasCheckConstraint("ck_refund_requests_proof_kind", "proof_kind IS NULL OR proof_kind IN ('OnchainTransaction', 'LightningPreimage')");
+
+                            t.HasCheckConstraint("ck_refund_requests_sent_has_proof", "status IN ('Requested', 'Approved', 'Declined') OR (proof IS NOT NULL AND sent_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_refund_requests_status", "status IN ('Requested', 'Approved', 'Sent', 'Completed', 'Declined')");
                         });

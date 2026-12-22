@@ -22,6 +22,16 @@ public enum RefundStatus
     Declined = 5,
 }
 
+/// <summary>What the developer recorded as the refund payment.</summary>
+public enum RefundProofKind
+{
+    /// <summary>A signed on-chain transaction paying the buyer's address; <c>Proof</c> is its txid.</summary>
+    OnchainTransaction = 1,
+
+    /// <summary>A paid Lightning invoice; <c>Proof</c> is the preimage, which hashes to the invoice's payment hash.</summary>
+    LightningPreimage = 2,
+}
+
 /// <summary>Why the buyer may have this refund.</summary>
 public enum RefundEligibility
 {
@@ -73,7 +83,8 @@ public sealed class RefundRequest
         HolderId = entitlement.HolderId;
         AmountMsat = line.AmountMsat;
         UsdMinor = line.UsdMinor;
-        FeeMinor = order.FeeMinor;
+        // The fee is the order's; for an order of several lines, this line's share, rounded down.
+        FeeMinor = order.UsdMinor == 0 ? 0 : checked(order.FeeMinor * line.UsdMinor / order.UsdMinor);
         Eligibility = eligibility;
         DestinationKind = kind;
         Destination = destination;
@@ -128,6 +139,93 @@ public sealed class RefundRequest
     public DateTimeOffset UpdatedAt { get; private set; }
 
     public bool IsOpen => Status is RefundStatus.Requested or RefundStatus.Approved or RefundStatus.Sent;
+
+    public DateTimeOffset? ApprovedAt { get; private set; }
+
+    public string? DeclineReason { get; private set; }
+
+    public RefundProofKind? ProofKind { get; private set; }
+
+    /// <summary>The txid, or the preimage in hex.</summary>
+    public string? Proof { get; private set; }
+
+    /// <summary>For a Lightning Address, the invoice the developer paid.</summary>
+    public string? PaidInvoice { get; private set; }
+
+    public DateTimeOffset? SentAt { get; private set; }
+
+    /// <summary>
+    /// When a sent refund counts as received if the buyer hasn't said otherwise. Null when the proof
+    /// alone settles it (a preimage for the buyer's own invoice).
+    /// </summary>
+    public DateTimeOffset? ConfirmBy { get; private set; }
+
+    /// <summary>The buyer says a sent refund hasn't arrived. Stops automatic confirmation until reviewed.</summary>
+    public bool Disputed { get; private set; }
+
+    public DateTimeOffset? CompletedAt { get; private set; }
+
+    /// <summary>How long a buyer has to say a sent refund didn't arrive before it counts as received.</summary>
+    public static readonly TimeSpan ConfirmationWindow = TimeSpan.FromDays(7);
+
+    public const int MaxDeclineReasonLength = 1_000;
+
+    /// <summary>The developer agrees to refund. The service freezes the entitlement in the same transaction.</summary>
+    public void Approve(DateTimeOffset now)
+    {
+        Require(RefundStatus.Requested, "approved");
+        Status = RefundStatus.Approved;
+        ApprovedAt = UpdatedAt = Text.Utc(now, nameof(now));
+    }
+
+    /// <summary>Only a discretionary request can be declined; an owed one must be refunded (§4.7).</summary>
+    public void Decline(string reason, DateTimeOffset now)
+    {
+        Require(RefundStatus.Requested, "declined");
+        if (IsOwed)
+        {
+            throw new InvalidOperationException("This refund is owed under the refund policy, so it can't be declined.");
+        }
+
+        DeclineReason = Text.Required(reason, MaxDeclineReasonLength, nameof(reason));
+        Status = RefundStatus.Declined;
+        UpdatedAt = Text.Utc(now, nameof(now));
+    }
+
+    /// <summary>Records the payment. <paramref name="settled"/> when the proof itself shows the buyer was paid.</summary>
+    public void RecordSent(RefundProofKind kind, string proof, string? paidInvoice, bool settled, DateTimeOffset now)
+    {
+        Require(RefundStatus.Approved, "marked sent");
+        ProofKind = kind;
+        Proof = Text.Required(proof, 128, nameof(proof));
+        PaidInvoice = Text.Optional(paidInvoice, MaxDestinationLength, nameof(paidInvoice));
+        Status = RefundStatus.Sent;
+        SentAt = UpdatedAt = Text.Utc(now, nameof(now));
+        ConfirmBy = settled ? null : SentAt + ConfirmationWindow;
+    }
+
+    public void Dispute(DateTimeOffset now)
+    {
+        Require(RefundStatus.Sent, "disputed");
+        Disputed = true;
+        UpdatedAt = Text.Utc(now, nameof(now));
+    }
+
+    /// <summary>Closes the case. The service revokes the entitlement and credits the fee back first.</summary>
+    public void Complete(DateTimeOffset now)
+    {
+        Require(RefundStatus.Sent, "completed");
+        Status = RefundStatus.Completed;
+        CompletedAt = UpdatedAt = Text.Utc(now, nameof(now));
+    }
+
+    private void Require(RefundStatus status, string action)
+    {
+        if (Status != status)
+        {
+            throw new InvalidOperationException($"A {Status.ToString().ToLowerInvariant()} refund can't be {action}.");
+        }
+    }
 
     public static RefundRequest Open(Order order, OrderLine line, Entitlement entitlement, RefundEligibility eligibility, RefundDestinationKind kind, string destination, string? note, DateTimeOffset now)
     {

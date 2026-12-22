@@ -18,7 +18,25 @@
 }
 else if (offer.Existing is { } existing)
 {
+  @if (Model.Error is not null)
+  {
+    <p role="alert">@Model.Error</p>
+  }
   <p role="status" data-testid="existing">Refund request: <strong>@existing.Status</strong>, requested @existing.RequestedAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).</p>
+  @if (existing.Status == RefundStatus.Sent && existing.Disputed)
+  {
+    <p>You said it hasn't arrived. Freeside is looking into it.</p>
+  }
+  else if (existing.Status == RefundStatus.Sent)
+  {
+    <p>@offer.DeveloperName says they sent it@(existing.ProofKind == RefundProofKind.OnchainTransaction ? $" in transaction {existing.Proof}" : "").@if (existing.ConfirmBy is { } by) {<text> If you don't tell us otherwise by @by.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), it counts as received.</text>}</p>
+    <form method="post" asp-page-handler="Received" asp-route-request="@existing.Id">
+      <button type="submit" data-testid="received">It arrived</button>
+    </form>
+    <form method="post" asp-page-handler="NotReceived" asp-route-request="@existing.Id">
+      <button type="submit" data-testid="not-received">It hasn't arrived</button>
+    </form>
+  }
 }
 else if (offer.Refusal is { } refusal)
 {

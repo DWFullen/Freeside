@@ -15,7 +15,7 @@ namespace Freeside.Web.Pages.Library;
 /// </summary>
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [EnableRateLimiting(AuthenticationSetup.RateLimitPolicy)]
-public sealed class RefundModel(RefundRequests refunds) : PageModel
+public sealed class RefundModel(RefundRequests refunds, RefundExecution execution) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public Guid Id { get; set; }
@@ -44,6 +44,32 @@ public sealed class RefundModel(RefundRequests refunds) : PageModel
         catch (RefundRefusedException ex)
         {
             Error = ex.Message;
+        }
+
+        return await LoadAsync() ? Page() : NotFound();
+    }
+
+    /// <summary>The buyer says the refund arrived (#118).</summary>
+    public Task<IActionResult> OnPostReceivedAsync(Guid request) =>
+        ActAsync(() => execution.ConfirmReceivedAsync(Holders(), request, HttpContext.RequestAborted));
+
+    /// <summary>The buyer says it didn't. An operator looks into it.</summary>
+    public Task<IActionResult> OnPostNotReceivedAsync(Guid request) =>
+        ActAsync(() => execution.DisputeAsync(Holders(), request, HttpContext.RequestAborted));
+
+    private async Task<IActionResult> ActAsync(Func<Task> act)
+    {
+        try
+        {
+            await act();
+        }
+        catch (RefundRefusedException ex)
+        {
+            Error = ex.Message;
+        }
+        catch (RefundNotFoundException)
+        {
+            return NotFound();
         }
 
         return await LoadAsync() ? Page() : NotFound();

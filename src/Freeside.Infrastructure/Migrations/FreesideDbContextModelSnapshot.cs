@@ -204,6 +204,10 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("first_listed_at");
 
+                    b.Property<DateTimeOffset?>("LatestBuildAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("latest_build_at");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -259,12 +263,28 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("price_unit");
 
+                    b.PrimitiveCollection<string[]>("_tags")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("tags")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.HasKey("Id")
                         .HasName("pk_titles");
 
                     b.HasIndex("FirstListedAt")
                         .HasDatabaseName("ix_titles_listed_first_listed_at")
                         .HasFilter("status = 'Listed'");
+
+                    b.HasIndex("LatestBuildAt")
+                        .HasDatabaseName("ix_titles_listed_latest_build_at")
+                        .HasFilter("status = 'Listed'");
+
+                    b.HasIndex("_tags")
+                        .HasDatabaseName("ix_titles_tags");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("_tags"), "gin");
 
                     b.HasIndex("DeveloperId", "Slug")
                         .IsUnique()

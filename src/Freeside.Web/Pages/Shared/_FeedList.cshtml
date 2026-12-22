@@ -1,0 +1,28 @@
+@model IReadOnlyList<Freeside.Infrastructure.Catalog.FeedItem>
+@using Freeside.Core.Catalog
+<ul class="feed" data-testid="feed">
+  @foreach (var item in Model)
+  {
+    <li data-testid="feed-item">
+      <a href="/@item.DeveloperSlug/@item.Slug"><strong>@item.Name</strong></a>
+      by <a href="/@item.DeveloperSlug">@item.DeveloperName</a>
+      @if (item.Classification == ContentClassification.Mature)
+      {
+        <small>(Mature)</small>
+      }
+      @if (item.Summary is { } summary)
+      {
+        <br><span>@summary</span>
+      }
+      @if (item.Tags.Count > 0)
+      {
+        <br><small>
+          @foreach (var tag in item.Tags)
+          {
+            <a href="/browse?tag=@Uri.EscapeDataString(tag)">@tag</a>
+          }
+        </small>
+      }
+    </li>
+  }
+</ul>

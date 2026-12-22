@@ -1,0 +1,38 @@
+@page "/browse"
+@model Freeside.Web.Pages.BrowseModel
+@using Freeside.Infrastructure.Catalog
+@using Freeside.Web.Catalog
+@{
+    var heading = (Model.Order == FeedOrder.Updated ? "Recently updated" : "New releases") + (Model.NormalizedTag is { } t ? $": {t}" : "");
+    ViewData["Title"] = heading;
+}
+<h1>@heading</h1>
+<p>
+  <a href="/browse@(Model.NormalizedTag is { } a ? "?tag=" + Uri.EscapeDataString(a) : "")">New releases</a> ·
+  <a href="/browse?sort=updated@(Model.NormalizedTag is { } b ? "&tag=" + Uri.EscapeDataString(b) : "")">Recently updated</a>
+</p>
+
+@if (Model.Results.Items.Count == 0)
+{
+  <p>Nothing here yet.</p>
+}
+else
+{
+  <partial name="_FeedList" model="Model.Results.Items" />
+}
+
+<nav aria-label="Pages">
+  @if (Model.Results.Page > 1)
+  {
+    <a rel="prev" href="@Model.Link(Model.Results.Page - 1)">Previous</a>
+  }
+  @if (Model.Results.HasNext)
+  {
+    <a rel="next" data-testid="next" href="@Model.Link(Model.Results.Page + 1)">Next</a>
+  }
+</nav>
+
+@if (!Model.AgeAttested)
+{
+  <p><small>Titles for adults are hidden. <a href="@AgeGate.GatePath(Model.Link(Model.Results.Page))">Confirm you're 18 or older</a> to see them.</small></p>
+}

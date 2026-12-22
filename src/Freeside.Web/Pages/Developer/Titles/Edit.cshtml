@@ -52,6 +52,8 @@
     <textarea asp-for="Store.SystemRequirements" rows="5" maxlength="@Title.MaxSystemRequirementsLength"></textarea>
     <label for="Store_Descriptors">Content descriptors, separated by commas (for example: violence, strong language)</label>
     <input asp-for="Store.Descriptors">
+    <label for="Store_Tags">Browse tags, separated by commas (up to @Title.MaxTags, for example: roguelike, pixel art)</label>
+    <input asp-for="Store.Tags">
     <button type="submit">Save store page</button>
   </form>
 </section>

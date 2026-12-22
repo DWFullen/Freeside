@@ -56,7 +56,11 @@ public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement t
     }
 
     public Task<IActionResult> OnPostStorePageAsync() =>
-        ActAsync("Store page saved.", () => titles.UpdateStorePageAsync(Account(), Id, Store.Name ?? "", Store.Summary, Store.Description, Store.SystemRequirements, Store.Descriptors, HttpContext.RequestAborted));
+        ActAsync("Store page saved.", async () =>
+        {
+            await titles.UpdateStorePageAsync(Account(), Id, Store.Name ?? "", Store.Summary, Store.Description, Store.SystemRequirements, Store.Descriptors, HttpContext.RequestAborted);
+            await titles.SetTagsAsync(Account(), Id, Store.Tags, HttpContext.RequestAborted);
+        });
 
     public Task<IActionResult> OnPostPriceAsync() =>
         ActAsync("Price saved.", () => titles.SetPriceAsync(Account(), Id, PriceInput.ToPrice(), HttpContext.RequestAborted));
@@ -117,6 +121,7 @@ public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement t
                 Description = title.Description,
                 SystemRequirements = title.SystemRequirements,
                 Descriptors = string.Join(", ", title.ContentDescriptors),
+                Tags = string.Join(", ", title.Tags),
             };
             PriceInput = PriceForm.From(title.Price);
             Classification = title.Classification;
@@ -138,6 +143,8 @@ public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement t
         public string? SystemRequirements { get; set; }
 
         public string? Descriptors { get; set; }
+
+        public string? Tags { get; set; }
     }
 
     /// <summary>The price as typed: dollars with up to two decimals, or whole sats. Parsed as decimal, never binary floating point.</summary>

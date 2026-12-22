@@ -40,7 +40,11 @@ public sealed class Title
     public const int MaxDescriptors = 20;
     public const int MaxDescriptorLength = 40;
 
+    public const int MaxTags = 10;
+    public const int MaxTagLength = 30;
+
     private string[] _contentDescriptors = [];
+    private string[] _tags = [];
 
     private Title()
     {
@@ -109,7 +113,38 @@ public sealed class Title
     /// <summary>When the title was first listed: the "new releases" order (project.md §3.2).</summary>
     public DateTimeOffset? FirstListedAt { get; private set; }
 
+    /// <summary>When the newest build arrived: the "updated titles" order (#71). Null until the first build.</summary>
+    public DateTimeOffset? LatestBuildAt { get; private set; }
+
+    /// <summary>Browse tags (for example "roguelike"), lowercase, sorted and unique (#71).</summary>
+    public IReadOnlyList<string> Tags => _tags;
+
     public bool IsOnSale => Status == TitleStatus.Listed;
+
+    /// <summary>Replaces the browse tags. Same characters as content descriptors; at most <see cref="MaxTags"/>.</summary>
+    public void SetTags(IEnumerable<string> tags, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(tags);
+        _tags = Normalize(tags, MaxTagLength, MaxTags, "tag");
+        UpdatedAt = Text.Utc(now, nameof(now));
+    }
+
+    /// <summary>A new build was published at <paramref name="at"/>. Never moves backwards.</summary>
+    public void RecordBuild(DateTimeOffset at)
+    {
+        var utc = Text.Utc(at, nameof(at));
+        if (LatestBuildAt is null || utc > LatestBuildAt)
+        {
+            LatestBuildAt = utc;
+        }
+    }
+
+    /// <summary>A browse tag as typed in a URL or form, or null if it can't be one.</summary>
+    public static string? NormalizeTag(string? value)
+    {
+        var tag = value?.Trim().ToLowerInvariant();
+        return string.IsNullOrEmpty(tag) || tag.Length > MaxTagLength || tag.AsSpan().IndexOfAnyExcept(CharSets.Descriptor) >= 0 ? null : tag;
+    }
 
     public void UpdateStorePage(string name, string? summary, string? description, string? systemRequirements, IEnumerable<string> contentDescriptors, DateTimeOffset now)
     {
@@ -186,23 +221,25 @@ public sealed class Title
 
     private bool IsHeldBack(bool adultTitlesOpen) => Classification == ContentClassification.Adult && !adultTitlesOpen;
 
-    private static string[] Descriptors(IEnumerable<string> values)
+    private static string[] Descriptors(IEnumerable<string> values) => Normalize(values, MaxDescriptorLength, MaxDescriptors, "content descriptor");
+
+    private static string[] Normalize(IEnumerable<string> values, int maxLength, int maxCount, string what)
     {
         var result = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var value in values)
         {
-            var descriptor = value?.Trim().ToLowerInvariant();
-            if (string.IsNullOrEmpty(descriptor) || descriptor.Length > MaxDescriptorLength
-                || descriptor.AsSpan().IndexOfAnyExcept(CharSets.Descriptor) >= 0)
+            var item = value?.Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(item) || item.Length > maxLength
+                || item.AsSpan().IndexOfAnyExcept(CharSets.Descriptor) >= 0)
             {
-                throw new ArgumentException($"'{value}' isn't a valid content descriptor: up to {MaxDescriptorLength} letters, digits, spaces and hyphens.", nameof(values));
+                throw new ArgumentException($"'{value}' isn't a valid {what}: up to {maxLength} letters, digits, spaces and hyphens.", nameof(values));
             }
 
-            result.Add(descriptor);
+            result.Add(item);
         }
 
-        return result.Count <= MaxDescriptors
+        return result.Count <= maxCount
             ? [.. result]
-            : throw new ArgumentException($"A title can have at most {MaxDescriptors} content descriptors.", nameof(values));
+            : throw new ArgumentException($"A title can have at most {maxCount} {what}s.", nameof(values));
     }
 }

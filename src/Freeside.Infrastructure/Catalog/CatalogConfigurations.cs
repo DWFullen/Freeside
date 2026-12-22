@@ -75,6 +75,8 @@ internal sealed class TitleConfiguration : IEntityTypeConfiguration<Title>
         entity.Property(t => t.Status).HasConversion<string>().HasMaxLength(16);
         entity.Ignore(t => t.ContentDescriptors);
         entity.Property<string[]>("_contentDescriptors").HasColumnName("content_descriptors");
+        entity.Ignore(t => t.Tags);
+        entity.Property<string[]>("_tags").HasColumnName("tags").HasDefaultValueSql("'{}'::text[]");
         entity.Ignore(t => t.Price);
         entity.Ignore(t => t.IsOnSale);
         entity.Property<PriceKind?>("_priceKind").HasColumnName("price_kind").HasConversion<string>().HasMaxLength(16);
@@ -84,6 +86,8 @@ internal sealed class TitleConfiguration : IEntityTypeConfiguration<Title>
 
         entity.HasIndex(t => new { t.DeveloperId, t.Slug }).IsUnique().HasDatabaseName("ux_titles_developer_id_slug");
         entity.HasIndex(t => t.FirstListedAt).HasFilter("status = 'Listed'").HasDatabaseName("ix_titles_listed_first_listed_at");
+        entity.HasIndex(t => t.LatestBuildAt).HasFilter("status = 'Listed'").HasDatabaseName("ix_titles_listed_latest_build_at");
+        entity.HasIndex("_tags").HasMethod("gin").HasDatabaseName("ix_titles_tags");
         entity.HasOne<Developer>().WithMany().HasForeignKey(t => t.DeveloperId).OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -132,6 +132,7 @@ jobs:
       plan-client-id: ${{ vars.AZURE_CLIENT_ID_DEV_PLAN }}
       images: ${{ vars.APP_IMAGES_DEV }}
       secrets-ready: ${{ vars.APP_SECRETS_READY_DEV }}
+      disabled-rails: ${{ vars.DISABLED_RAILS_DEV }}
       btcpay-store-id: ${{ vars.BTCPAY_PLATFORM_STORE_ID_DEV }}
     secrets:
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -153,6 +154,7 @@ jobs:
       plan-client-id: ${{ vars.AZURE_CLIENT_ID_DEV_PLAN }}
       images: ${{ vars.APP_IMAGES_DEV }}
       secrets-ready: ${{ vars.APP_SECRETS_READY_DEV }}
+      disabled-rails: ${{ vars.DISABLED_RAILS_DEV }}
       btcpay-store-id: ${{ vars.BTCPAY_PLATFORM_STORE_ID_DEV }}
       apply-client-id: ${{ vars.AZURE_CLIENT_ID_DEV_APPLY }}
     secrets:
@@ -173,6 +175,7 @@ jobs:
       plan-client-id: ${{ vars.AZURE_CLIENT_ID_UAT_PLAN }}
       images: ${{ vars.APP_IMAGES_UAT }}
       secrets-ready: ${{ vars.APP_SECRETS_READY_UAT }}
+      disabled-rails: ${{ vars.DISABLED_RAILS_UAT }}
       btcpay-store-id: ${{ vars.BTCPAY_PLATFORM_STORE_ID_UAT }}
       apply-client-id: ${{ vars.AZURE_CLIENT_ID_UAT_APPLY }}
     secrets:
@@ -193,6 +196,7 @@ jobs:
       plan-client-id: ${{ vars.AZURE_CLIENT_ID_PROD_PLAN }}
       images: ${{ vars.APP_IMAGES_PROD }}
       secrets-ready: ${{ vars.APP_SECRETS_READY_PROD }}
+      disabled-rails: ${{ vars.DISABLED_RAILS_PROD }}
       btcpay-store-id: ${{ vars.BTCPAY_PLATFORM_STORE_ID_PROD }}
       apply-client-id: ${{ vars.AZURE_CLIENT_ID_PROD_APPLY }}
     secrets:

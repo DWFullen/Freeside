@@ -49,6 +49,12 @@ variable "cloudflare_account_id" {
   type        = string
 }
 
+variable "disabled_rails" {
+  description = "The rail kill switch (variable DISABLED_RAILS_PROD, a JSON list), for example [\"strike\"] during a Strike freeze."
+  type        = list(string)
+  default     = []
+}
+
 variable "btcpay_platform_store_id" {
   description = "PLACEHOLDER(btcpay-platform-store-id): the platform store's BTCPay ID (variable BTCPAY_PLATFORM_STORE_ID_<ENV>)."
   type        = string

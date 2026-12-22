@@ -14,7 +14,8 @@
         "Email__Smtp__Port": "1025",
         "Email__Smtp__UseTls": "false",
         "Fees__Collector__Adapter": "Fake",
-        "Payments__Strike__Adapter": "Fake"
+        "Payments__Strike__Adapter": "Fake",
+        "Uploads__Adapter": "Fake"
       }
     }
   }

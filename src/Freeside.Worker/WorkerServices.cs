@@ -7,6 +7,7 @@ using Freeside.Infrastructure.Fees;
 using Freeside.Infrastructure.Payments;
 using Freeside.Infrastructure.Payouts.Signed;
 using Freeside.Infrastructure.Security;
+using Freeside.Infrastructure.Uploads;
 
 namespace Freeside.Worker;
 
@@ -29,6 +30,7 @@ public static class WorkerServices
         services.AddFreesideEmail();
         services.AddFreesideSignedPayouts(configuration, watch: true);
         services.AddFreesideFeeAccounts(schedule: true);
+        services.AddFreesideUploads(configuration, worker: true);
         services.AddHostedService<StartupLogger>();
         return services;
     }

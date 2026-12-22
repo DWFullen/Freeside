@@ -12,6 +12,7 @@
     <PackageReference Include="BTCPayServer.Client" />
     <PackageReference Include="BTCPayServer.Lightning.Common" />
     <PackageReference Include="AWSSDK.S3" />
+    <PackageReference Include="Azure.Storage.Blobs" />
     <PackageReference Include="EFCore.NamingConventions" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />

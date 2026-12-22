@@ -154,6 +154,13 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
+  # Azure Blob stand-in for the build quarantine (#104). Its key is Azurite's published dev key.
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--blobPort", "10000", "--skipApiVersionCheck", "--disableProductStyleUrl"]
+    ports:
+      - "127.0.0.1:10000:10000"
+
 volumes:
   bitcoin_datadir:
   bitcoin_walletdir:

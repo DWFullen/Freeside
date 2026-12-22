@@ -1,0 +1,71 @@
+@page "/developer/builds"
+@model IndexModel
+@{
+    ViewData["Title"] = "Upload a build";
+}
+<h1>Upload a build</h1>
+
+@if (!Model.Enabled)
+{
+  <p role="alert">Build uploads aren't available right now.</p>
+}
+else if (Model.Titles.Count == 0)
+{
+  <p>Create a title first; builds belong to a title.</p>
+}
+else
+{
+  <p>
+    Each file goes straight to a quarantine area, where it's checked for type, size and malware
+    before buyers can download it. Published builds are never replaced: upload changes as a new version.
+    If the upload stops, choose the same file again to resume.
+  </p>
+  <form id="upload-form" data-start-url="?handler=Start" data-status-url="?handler=Status" data-complete-url="?handler=Complete">
+    @Html.AntiForgeryToken()
+    <label for="title">Title</label>
+    <select id="title" name="TitleId" required>
+      @foreach (var title in Model.Titles)
+      {
+        <option value="@title.Id">@title.Name</option>
+      }
+    </select>
+    <label for="os">Operating system</label>
+    <select id="os" name="Os" required>
+      <option value="Windows">Windows</option>
+      <option value="MacOS">macOS</option>
+      <option value="Linux">Linux</option>
+    </select>
+    <label for="version">Version</label>
+    <input id="version" name="Version" maxlength="@Freeside.Core.Catalog.Build.MaxVersionLength" required>
+    <label for="file">Installer or archive</label>
+    <input id="file" name="File" type="file" required>
+    <button type="submit">Upload</button>
+  </form>
+  <p id="upload-progress" role="status" aria-live="polite"></p>
+  <progress id="upload-bar" max="100" value="0" hidden></progress>
+}
+
+<h2>Recent uploads</h2>
+@if (Model.Recent.Count == 0)
+{
+  <p>None yet.</p>
+}
+else
+{
+  <table data-testid="uploads">
+    <thead><tr><th>File</th><th>OS</th><th>Version</th><th>State</th></tr></thead>
+    <tbody>
+      @foreach (var upload in Model.Recent)
+      {
+        <tr>
+          <td>@upload.FileName</td>
+          <td>@upload.Os</td>
+          <td>@upload.Version</td>
+          <td>@upload.State@(upload.RejectReason is null ? "" : $": {upload.RejectReason}")</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
+
+<script src="~/js/upload.js" asp-append-version="true"></script>

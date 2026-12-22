@@ -700,6 +700,116 @@ namespace Freeside.Infrastructure.Migrations
                     b.ToTable("receipts", (string)null);
                 });
 
+            modelBuilder.Entity("Freeside.Core.Uploads.BuildUpload", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BlobName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("blob_name");
+
+                    b.Property<Guid?>("BuildId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("build_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DeclaredSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("declared_size");
+
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<string>("FileKind")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("file_kind");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<string>("Os")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("os");
+
+                    b.Property<string>("RejectReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reject_reason");
+
+                    b.Property<string>("Sha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("title_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_build_uploads");
+
+                    b.HasIndex("BlobName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_build_uploads_blob_name");
+
+                    b.HasIndex("BuildId")
+                        .HasDatabaseName("ix_build_uploads_build_id");
+
+                    b.HasIndex("DeveloperId", "UpdatedAt")
+                        .HasDatabaseName("ix_build_uploads_developer_id_updated_at");
+
+                    b.HasIndex("State", "UpdatedAt")
+                        .HasDatabaseName("ix_build_uploads_state_updated_at");
+
+                    b.HasIndex("TitleId", "Os", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ux_build_uploads_live")
+                        .HasFilter("state <> 'Rejected'");
+
+                    b.ToTable("build_uploads", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_build_uploads_promoted", "(state = 'Promoted') = (build_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_build_uploads_rejected", "(state = 'Rejected') = (reject_reason IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_build_uploads_sha256", "sha256 IS NULL OR sha256 ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_build_uploads_size", "declared_size > 0");
+
+                            t.HasCheckConstraint("ck_build_uploads_state", "state IN ('Pending', 'Uploaded', 'Scanning', 'Verified', 'Promoted', 'Rejected')");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Accounts.FreesideUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2056,6 +2166,29 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_receipts_orders_order_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Uploads.BuildUpload", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Build", null)
+                        .WithMany()
+                        .HasForeignKey("BuildId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_build_uploads_builds_build_id");
+
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_build_uploads_developers_developer_id");
+
+                    b.HasOne("Freeside.Core.Catalog.Title", null)
+                        .WithMany()
+                        .HasForeignKey("TitleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_build_uploads_titles_title_id");
                 });
 
             modelBuilder.Entity("Freeside.Infrastructure.Artifacts.DownloadRecord", b =>

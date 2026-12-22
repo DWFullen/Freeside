@@ -1,0 +1,43 @@
+@page "/developer/titles"
+@model Freeside.Web.Pages.Developer.Titles.IndexModel
+@{
+    ViewData["Title"] = "Your titles";
+}
+<h1>Your titles</h1>
+
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+
+@if (Model.Titles.Count == 0)
+{
+  <p>No titles yet.</p>
+}
+else
+{
+  <table data-testid="titles">
+    <thead><tr><th>Title</th><th>Address</th><th>Status</th></tr></thead>
+    <tbody>
+      @foreach (var title in Model.Titles)
+      {
+        <tr>
+          <td><a asp-page="Edit" asp-route-id="@title.Id">@title.Name</a></td>
+          <td><code>/@Model.DeveloperSlug/@title.Slug</code></td>
+          <td>@title.Status</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
+
+<h2>New title</h2>
+<form method="post">
+  <label for="Name">Name</label>
+  <input id="Name" name="Name" maxlength="@Freeside.Core.Catalog.Title.MaxNameLength" required>
+  <label for="Slug">Address</label>
+  <p id="slug-help">Lowercase letters, digits and hyphens. It can't be changed later: <code>/@Model.DeveloperSlug/<em>address</em></code></p>
+  <input id="Slug" name="Slug" aria-describedby="slug-help" maxlength="@Freeside.Core.Catalog.Slugs.MaxLength" required>
+  <button type="submit">Create</button>
+</form>
+<p><a href="/developer/builds">Upload builds</a> · <a href="/developer/fees">Fee account and listing fees</a></p>

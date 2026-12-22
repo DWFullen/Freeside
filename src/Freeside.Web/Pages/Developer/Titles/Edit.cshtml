@@ -1,0 +1,117 @@
+@page "/developer/titles/{id:guid}"
+@model Freeside.Web.Pages.Developer.Titles.EditModel
+@using Freeside.Core.Catalog
+@{
+    var managed = Model.Managed!;
+    var title = managed.Title;
+    ViewData["Title"] = title.Name;
+    var versions = managed.Builds.GroupBy(b => b.Version).ToList();
+}
+<h1>@title.Name</h1>
+<p>
+  <code>/@managed.DeveloperSlug/@title.Slug</code> · Status: <strong data-testid="status">@title.Status</strong>
+  @if (title.Status == TitleStatus.Held)
+  {
+    <span>(adult titles wait in the holding queue until they open; it is never rejected)</span>
+  }
+</p>
+
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+@if (Model.Saved is not null)
+{
+  <p role="status">@Model.Saved</p>
+}
+
+<section>
+  <h2>Listing</h2>
+  @if (title.Status is TitleStatus.Draft or TitleStatus.Delisted)
+  {
+    <p>Listing needs a price and the title's $100 listing fee, which is credited to <a href="/developer/fees">your fee account</a>.</p>
+    <form method="post" asp-page-handler="List"><button type="submit">List for sale</button></form>
+  }
+  @if (title.Status is TitleStatus.Listed or TitleStatus.Held)
+  {
+    <p>Delisting stops new sales only. Everyone who bought it keeps every build.</p>
+    <form method="post" asp-page-handler="Delist"><button type="submit">Delist</button></form>
+  }
+</section>
+
+<section>
+  <h2>Store page</h2>
+  <form method="post" asp-page-handler="StorePage">
+    <label for="Store_Name">Name</label>
+    <input asp-for="Store.Name" maxlength="@Title.MaxNameLength" required>
+    <label for="Store_Summary">Summary</label>
+    <input asp-for="Store.Summary" maxlength="@Title.MaxSummaryLength">
+    <label for="Store_Description">Description (Markdown, no HTML)</label>
+    <textarea asp-for="Store.Description" rows="12" maxlength="@Title.MaxDescriptionLength"></textarea>
+    <label for="Store_SystemRequirements">System requirements</label>
+    <textarea asp-for="Store.SystemRequirements" rows="5" maxlength="@Title.MaxSystemRequirementsLength"></textarea>
+    <label for="Store_Descriptors">Content descriptors, separated by commas (for example: violence, strong language)</label>
+    <input asp-for="Store.Descriptors">
+    <button type="submit">Save store page</button>
+  </form>
+</section>
+
+<section>
+  <h2>Price</h2>
+  <form method="post" asp-page-handler="Price">
+    <fieldset>
+      <legend>Pricing</legend>
+      <label><input type="radio" asp-for="PriceInput.Kind" value="@PriceKind.Fixed"> Fixed price</label>
+      <label><input type="radio" asp-for="PriceInput.Kind" value="@PriceKind.PayWhatYouWant"> Pay what you want</label>
+      <label><input type="radio" asp-for="PriceInput.Kind" value="@PriceKind.Free"> Free</label>
+    </fieldset>
+    <label for="PriceInput_Unit">Priced in</label>
+    <select asp-for="PriceInput.Unit">
+      <option value="@PriceUnit.UsdCents">US dollars</option>
+      <option value="@PriceUnit.Sats">sats</option>
+    </select>
+    <label for="PriceInput_Amount">Price, or the minimum for pay what you want</label>
+    <input asp-for="PriceInput.Amount" inputmode="decimal">
+    <label for="PriceInput_Suggested">Suggested price (pay what you want only)</label>
+    <input asp-for="PriceInput.Suggested" inputmode="decimal">
+    <p>Paid titles start at $1, checked in dollars when the buyer checks out. Buyers see both dollars and sats.</p>
+    <button type="submit">Save price</button>
+  </form>
+</section>
+
+<section>
+  <h2>Content rating</h2>
+  <form method="post" asp-page-handler="Classify">
+    <label><input type="radio" asp-for="Classification" value="@ContentClassification.General"> General</label>
+    <label><input type="radio" asp-for="Classification" value="@ContentClassification.Mature"> Mature (shown only to buyers who confirm they're adults)</label>
+    <label><input type="radio" asp-for="Classification" value="@ContentClassification.Adult"> Adult (held until adult titles open; never rejected)</label>
+    <button type="submit">Save rating</button>
+  </form>
+</section>
+
+<section>
+  <h2>Builds and changelogs</h2>
+  @if (versions.Count == 0)
+  {
+    <p>No builds yet. <a href="/developer/builds">Upload one.</a></p>
+  }
+  @foreach (var version in versions)
+  {
+    var note = managed.Versions.FirstOrDefault(v => v.Version == version.Key);
+    <article data-testid="version">
+      <h3>Version @version.Key</h3>
+      <ul>
+        @foreach (var build in version)
+        {
+          <li>@(build.Os == BuildOs.MacOS ? "macOS" : build.Os.ToString()): @build.FileName, <code class="wrap">@build.ArtifactSha256</code></li>
+        }
+      </ul>
+      <form method="post" asp-page-handler="Changelog">
+        <input type="hidden" name="Version" value="@version.Key">
+        <label for="changelog-@version.Key">What changed in @version.Key</label>
+        <textarea id="changelog-@version.Key" name="Changelog" rows="4" maxlength="@TitleVersion.MaxChangelogLength" required>@note?.Changelog</textarea>
+        <button type="submit">Save changelog</button>
+      </form>
+    </article>
+  }
+</section>

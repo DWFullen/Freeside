@@ -52,6 +52,8 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
 
     public DbSet<Entitlement> Entitlements => Set<Entitlement>();
 
+    public DbSet<Core.Refunds.RefundRequest> RefundRequests => Set<Core.Refunds.RefundRequest>();
+
     public DbSet<Receipt> Receipts => Set<Receipt>();
 
     internal DbSet<JobRecord> Jobs => Set<JobRecord>();

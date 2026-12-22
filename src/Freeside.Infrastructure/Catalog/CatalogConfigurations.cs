@@ -17,11 +17,13 @@ internal sealed class DeveloperConfiguration : IEntityTypeConfiguration<Develope
         {
             t.HasCheckConstraint("ck_developers_status", "status IN ('Active', 'Paused', 'Closed')");
             t.HasCheckConstraint("ck_developers_slug", CatalogSql.SlugCheck("slug"));
+            t.HasCheckConstraint("ck_developers_refund_window_days", $"refund_window_days BETWEEN {RefundPolicy.FloorDays} AND {Developer.MaxRefundWindowDays}");
         });
         entity.HasKey(d => d.Id);
         entity.Property(d => d.Id).ValueGeneratedNever();
         entity.Property(d => d.Slug).HasMaxLength(Slugs.MaxLength);
         entity.Property(d => d.DisplayName).HasMaxLength(Developer.MaxDisplayNameLength);
+        entity.Property(d => d.RefundWindowDays).HasDefaultValue(RefundPolicy.FloorDays);
         entity.Property(d => d.Status).HasConversion<string>().HasMaxLength(16);
         entity.Ignore(d => d.CanSell);
         entity.HasIndex(d => d.Slug).IsUnique().HasDatabaseName("ux_developers_slug");

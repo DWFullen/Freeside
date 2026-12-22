@@ -108,6 +108,12 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("display_name");
 
+                    b.Property<int>("RefundWindowDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(30)
+                        .HasColumnName("refund_window_days");
+
                     b.Property<NpgsqlTsVector>("SearchVector")
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("tsvector")
@@ -147,6 +153,8 @@ namespace Freeside.Infrastructure.Migrations
 
                     b.ToTable("developers", null, t =>
                         {
+                            t.HasCheckConstraint("ck_developers_refund_window_days", "refund_window_days BETWEEN 30 AND 365");
+
                             t.HasCheckConstraint("ck_developers_slug", "slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(slug) BETWEEN 3 AND 40");
 
                             t.HasCheckConstraint("ck_developers_status", "status IN ('Active', 'Paused', 'Closed')");
@@ -773,6 +781,125 @@ namespace Freeside.Infrastructure.Migrations
                         .HasDatabaseName("ux_receipts_order_id");
 
                     b.ToTable("receipts", (string)null);
+                });
+
+            modelBuilder.Entity("Freeside.Core.Refunds.RefundRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AmountMsat")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_msat");
+
+                    b.Property<string>("BuyerNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("buyer_note");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("destination");
+
+                    b.Property<string>("DestinationKind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("destination_kind");
+
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<string>("Eligibility")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("eligibility");
+
+                    b.Property<Guid>("EntitlementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entitlement_id");
+
+                    b.Property<long>("FeeMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("fee_minor");
+
+                    b.Property<string>("HolderId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("holder_id");
+
+                    b.Property<string>("HolderKind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("holder_kind");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("title_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("UsdMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("usd_minor");
+
+                    b.HasKey("Id")
+                        .HasName("pk_refund_requests");
+
+                    b.HasIndex("EntitlementId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_refund_requests_entitlement_live")
+                        .HasFilter("status <> 'Declined'");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_refund_requests_order_id");
+
+                    b.HasIndex("TitleId")
+                        .HasDatabaseName("ix_refund_requests_title_id");
+
+                    b.HasIndex("DeveloperId", "Status", "DueAt")
+                        .HasDatabaseName("ix_refund_requests_developer_queue");
+
+                    b.HasIndex("HolderKind", "HolderId", "RequestedAt")
+                        .HasDatabaseName("ix_refund_requests_holder");
+
+                    b.ToTable("refund_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_refund_requests_amounts", "amount_msat > 0 AND usd_minor >= 0 AND fee_minor >= 0");
+
+                            t.HasCheckConstraint("ck_refund_requests_destination_kind", "destination_kind IN ('OnchainAddress', 'LightningAddress', 'LightningInvoice')");
+
+                            t.HasCheckConstraint("ck_refund_requests_eligibility", "eligibility IN ('Floor', 'DeveloperWindow', 'Discretionary')");
+
+                            t.HasCheckConstraint("ck_refund_requests_status", "status IN ('Requested', 'Approved', 'Sent', 'Completed', 'Declined')");
+                        });
                 });
 
             modelBuilder.Entity("Freeside.Core.Uploads.BuildUpload", b =>
@@ -2276,6 +2403,37 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_receipts_orders_order_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Refunds.RefundRequest", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_refund_requests_developers_developer_id");
+
+                    b.HasOne("Freeside.Core.Orders.Entitlement", null)
+                        .WithMany()
+                        .HasForeignKey("EntitlementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_refund_requests_entitlements_entitlement_id");
+
+                    b.HasOne("Freeside.Core.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_refund_requests_orders_order_id");
+
+                    b.HasOne("Freeside.Core.Catalog.Title", null)
+                        .WithMany()
+                        .HasForeignKey("TitleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_refund_requests_titles_title_id");
                 });
 
             modelBuilder.Entity("Freeside.Core.Uploads.BuildUpload", b =>

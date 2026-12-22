@@ -1,0 +1,34 @@
+@page "/developer/refunds"
+@model Freeside.Web.Pages.Developer.Refunds.IndexModel
+@using Freeside.Core.Catalog
+@using Freeside.Core.Monetary
+@using Freeside.Core.Refunds
+@{
+    ViewData["Title"] = "Refund requests";
+}
+<h1>Refund requests</h1>
+<p>Buyers can ask within 30 days of purchase, or your longer window. Send the refund from your own wallet to the buyer's destination within 7 days. Leaving an owed refund past 7 days counts as a strike; three strikes pause sales.</p>
+
+@if (Model.Queue.Count == 0)
+{
+  <p>No refund requests.</p>
+}
+else
+{
+  <table data-testid="refunds">
+    <thead><tr><th>Title</th><th>Amount</th><th>Requested</th><th>Status</th><th>Due</th><th>Destination</th></tr></thead>
+    <tbody>
+      @foreach (var (request, titleName) in Model.Queue)
+      {
+        <tr data-testid="refund-row">
+          <td>@titleName</td>
+          <td>@PriceDisplay.Satoshis(request.AmountMsat / MilliSats.PerSat)</td>
+          <td>@request.RequestedAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)</td>
+          <td>@request.Status@(request.IsOwed ? "" : " (your call)")</td>
+          <td>@(request.IsOpen ? Freeside.Web.Pages.Developer.Refunds.IndexModel.TimeLeft(request.DueAt, Model.Now) : "")</td>
+          <td class="wrap"><code>@request.DestinationKind: @request.Destination</code>@if (request.BuyerNote is { } note) {<br><small>@note</small>}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

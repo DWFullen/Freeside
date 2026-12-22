@@ -50,6 +50,51 @@ public sealed class RefundPagesTests(AuthServices services)
     }
 
     [Fact]
+    public async Task The_developer_approves_and_records_the_refund_and_the_buyer_confirms_it()
+    {
+        await using var factory = new AuthWebFactory(services);
+        using var developer = factory.CreateClient();
+        var developerAccount = await SignedIn.AccountAsync(services, developer);
+        var developerId = await SignedIn.DeveloperAsync(services, developerAccount);
+        using var buyer = factory.CreateClient();
+        var account = await SignedIn.AccountAsync(services, buyer);
+        var purchase = await RefundSeed.PurchaseAsync(services.AppConnectionString, EntitlementHolder.ForAccount(account), DateTimeOffset.UtcNow.AddDays(-2), (developerId, developerAccount));
+        var buyerPage = new Uri($"/library/refund/{purchase.EntitlementId}", UriKind.Relative);
+        using (await PostAsync(buyer, buyerPage, ("Destination", _address)))
+        {
+        }
+
+        Guid requestId;
+        await using (var db = PostgresFixture.CreateContext(services.AppConnectionString))
+        {
+            requestId = db.RefundRequests.Single(r => r.EntitlementId == purchase.EntitlementId).Id;
+        }
+
+        using (var approved = await PostAsync(developer, new Uri($"/developer/refunds?handler=Approve&id={requestId}", UriKind.Relative)))
+        {
+            Assert.Contains("Approved.", await approved.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        Assert.Contains("data-testid=\"frozen\"", await buyer.GetStringAsync(new Uri("/library", UriKind.Relative), Ct), StringComparison.Ordinal);
+
+        var tx = NBitcoin.Network.RegTest.CreateTransaction();
+        tx.Inputs.Add(new NBitcoin.OutPoint(NBitcoin.uint256.One, 0));
+        tx.Outputs.Add(new NBitcoin.TxOut(NBitcoin.Money.Satoshis(5_000), NBitcoin.BitcoinAddress.Create(_address, NBitcoin.Network.RegTest)));
+        using (var sent = await PostAsync(developer, new Uri($"/developer/refunds?handler=Sent&id={requestId}", UriKind.Relative), ("Proof", tx.ToHex())))
+        {
+            Assert.Contains("Recorded.", await sent.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        Assert.Contains(tx.GetHash().ToString(), await buyer.GetStringAsync(buyerPage, Ct), StringComparison.Ordinal);
+        using (var received = await PostAsync(buyer, new Uri($"/library/refund/{purchase.EntitlementId}?handler=Received&request={requestId}", UriKind.Relative)))
+        {
+            Assert.Contains("Completed", await received.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain($"/library/refund/{purchase.EntitlementId}", await buyer.GetStringAsync(new Uri("/library", UriKind.Relative), Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Another_buyers_purchase_is_a_404()
     {
         await using var factory = new AuthWebFactory(services);

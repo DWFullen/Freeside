@@ -9,6 +9,15 @@
 <h1>Refund requests</h1>
 <p>Buyers can ask within 30 days of purchase, or your longer window. Send the refund from your own wallet to the buyer's destination within 7 days. Leaving an owed refund past 7 days counts as a strike; three strikes pause sales.</p>
 
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+@if (Model.Done is not null)
+{
+  <p role="status">@Model.Done</p>
+}
+
 @if (Model.Queue.Count == 0)
 {
   <p>No refund requests.</p>
@@ -16,7 +25,7 @@
 else
 {
   <table data-testid="refunds">
-    <thead><tr><th>Title</th><th>Amount</th><th>Requested</th><th>Status</th><th>Due</th><th>Destination</th></tr></thead>
+    <thead><tr><th>Title</th><th>Amount</th><th>Requested</th><th>Status</th><th>Due</th><th>Destination</th><th>Action</th></tr></thead>
     <tbody>
       @foreach (var (request, titleName) in Model.Queue)
       {
@@ -27,6 +36,46 @@ else
           <td>@request.Status@(request.IsOwed ? "" : " (your call)")</td>
           <td>@(request.IsOpen ? Freeside.Web.Pages.Developer.Refunds.IndexModel.TimeLeft(request.DueAt, Model.Now) : "")</td>
           <td class="wrap"><code>@request.DestinationKind: @request.Destination</code>@if (request.BuyerNote is { } note) {<br><small>@note</small>}</td>
+          <td>
+            @if (request.Status == RefundStatus.Requested)
+            {
+              <form method="post" asp-page-handler="Approve" asp-route-id="@request.Id">
+                <button type="submit" data-testid="approve">Approve</button>
+              </form>
+              @if (!request.IsOwed)
+              {
+                <form method="post" asp-page-handler="Decline" asp-route-id="@request.Id">
+                  <label for="reason-@request.Id">Reason</label>
+                  <input id="reason-@request.Id" name="Reason" maxlength="@RefundRequest.MaxDeclineReasonLength" required>
+                  <button type="submit">Decline</button>
+                </form>
+              }
+            }
+            else if (request.Status == RefundStatus.Approved)
+            {
+              <form method="post" asp-page-handler="Sent" asp-route-id="@request.Id">
+                @if (request.DestinationKind == RefundDestinationKind.OnchainAddress)
+                {
+                  <label for="proof-@request.Id">Signed transaction (hex)</label>
+                }
+                else
+                {
+                  @if (request.DestinationKind == RefundDestinationKind.LightningAddress)
+                  {
+                    <label for="invoice-@request.Id">Invoice you paid</label>
+                    <input id="invoice-@request.Id" name="PaidInvoice" autocomplete="off" spellcheck="false" required>
+                  }
+                  <label for="proof-@request.Id">Payment preimage (hex)</label>
+                }
+                <textarea id="proof-@request.Id" name="Proof" rows="3" autocomplete="off" spellcheck="false" required></textarea>
+                <button type="submit" data-testid="sent">Record refund</button>
+              </form>
+            }
+            else if (request.Status == RefundStatus.Sent)
+            {
+              <span>@(request.Disputed ? "Buyer says it hasn't arrived; under review" : "Waiting for the buyer")</span>
+            }
+          </td>
         </tr>
       }
     </tbody>

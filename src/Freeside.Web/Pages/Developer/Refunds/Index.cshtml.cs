@@ -15,15 +15,59 @@ namespace Freeside.Web.Pages.Developer.Refunds;
 [Authorize]
 [EnableRateLimiting(AuthenticationSetup.RateLimitPolicy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class IndexModel(UserManager<FreesideUser> users, TitleManagement titles, RefundRequests refunds, TimeProvider time) : PageModel
+public sealed class IndexModel(UserManager<FreesideUser> users, TitleManagement titles, RefundRequests refunds, RefundExecution execution, TimeProvider time) : PageModel
 {
+    [BindProperty]
+    public string? Reason { get; set; }
+
+    [BindProperty]
+    public string? Proof { get; set; }
+
+    [BindProperty]
+    public string? PaidInvoice { get; set; }
+
+    public string? Error { get; private set; }
+
+    public string? Done { get; private set; }
+
+    /// <summary>Approve: the buyer's downloads pause until the refund is done (#118).</summary>
+    public Task<IActionResult> OnPostApproveAsync(Guid id) =>
+        ActAsync("Approved. Send the refund from your wallet, then record it here.", () => execution.ApproveAsync(Account(), id, HttpContext.RequestAborted));
+
+    public Task<IActionResult> OnPostDeclineAsync(Guid id) =>
+        ActAsync("Declined.", () => execution.DeclineAsync(Account(), id, Reason, HttpContext.RequestAborted));
+
+    public Task<IActionResult> OnPostSentAsync(Guid id) =>
+        ActAsync("Recorded.", () => execution.RecordSentAsync(Account(), id, Proof, PaidInvoice, HttpContext.RequestAborted));
+
+    private async Task<IActionResult> ActAsync(string done, Func<Task> act)
+    {
+        try
+        {
+            await act();
+            Done = done;
+        }
+        catch (RefundRefusedException ex)
+        {
+            Error = ex.Message;
+        }
+        catch (RefundNotFoundException)
+        {
+            return NotFound();
+        }
+
+        return await OnGetAsync();
+    }
+
+    private Guid Account() => Guid.TryParse(users.GetUserId(User), out var id) ? id : Guid.Empty;
+
     public IReadOnlyList<(RefundRequest Request, string TitleName)> Queue { get; private set; } = [];
 
     public DateTimeOffset Now { get; private set; }
 
     public async Task<IActionResult> OnGetAsync()
     {
-        var account = Guid.TryParse(users.GetUserId(User), out var id) ? id : Guid.Empty;
+        var account = Account();
         if (await titles.DeveloperAsync(account, HttpContext.RequestAborted) is null)
         {
             return NotFound();

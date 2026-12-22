@@ -12,7 +12,7 @@ namespace Freeside.Web.Pages.Account;
 /// <summary>The signed-in account: its email, its passkeys, and sign out.</summary>
 [Authorize]
 [EnableRateLimiting(AuthenticationSetup.RateLimitPolicy)]
-public sealed class IndexModel(UserManager<FreesideUser> users, SignInManager<FreesideUser> signIn, TimeProvider time) : PageModel
+public sealed class IndexModel(UserManager<FreesideUser> users, SignInManager<FreesideUser> signIn, Freeside.Infrastructure.Catalog.TitleManagement titles, TimeProvider time) : PageModel
 {
     private const int _maxPasskeys = 10;
 
@@ -26,8 +26,11 @@ public sealed class IndexModel(UserManager<FreesideUser> users, SignInManager<Fr
 
     public IReadOnlyList<UserPasskeyInfo> Passkeys { get; private set; } = [];
 
-    /// <summary>Only while another way to sign in would remain.</summary>
-    public bool CanRemovePasskeys => Email is not null || Passkeys.Count > 1;
+    /// <summary>Developers need a passkey for payout changes (P4, #75).</summary>
+    public bool IsDeveloper { get; private set; }
+
+    /// <summary>Only while another way to sign in would remain, and never a developer's last passkey.</summary>
+    public bool CanRemovePasskeys => Passkeys.Count > 1 || (Email is not null && !IsDeveloper);
 
     public string? Error { get; private set; }
 
@@ -101,7 +104,7 @@ public sealed class IndexModel(UserManager<FreesideUser> users, SignInManager<Fr
 
         if (!CanRemovePasskeys)
         {
-            return Fail("This is your only way to sign in, so it can't be removed.");
+            return Fail(IsDeveloper ? "Developers need a passkey, so your last one can't be removed. Add another first." : "This is your only way to sign in, so it can't be removed.");
         }
 
         byte[] id;
@@ -131,6 +134,7 @@ public sealed class IndexModel(UserManager<FreesideUser> users, SignInManager<Fr
         {
             Email = user.Email;
             Passkeys = [.. await users.GetPasskeysAsync(user)];
+            IsDeveloper = await titles.DeveloperAsync(user.Id, HttpContext.RequestAborted) is not null;
         }
 
         return user;

@@ -42,6 +42,15 @@ else
   <p data-passkey-error role="alert" hidden></p>
 </form>
 
+@if (Model.IsDeveloper)
+{
+  <p><a href="/developer">Your developer dashboard</a></p>
+}
+else
+{
+  <p><a href="/developer/apply">Sell your games on Freeside</a></p>
+}
+
 <form method="post" asp-page-handler="SignOut">
   <button type="submit">Sign out</button>
 </form>

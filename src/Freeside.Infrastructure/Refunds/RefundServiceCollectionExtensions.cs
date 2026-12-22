@@ -10,6 +10,9 @@ public static class RefundServiceCollectionExtensions
     /// <summary>The worker's refund pass: completes sent refunds nobody disputed (#118), and runs the SLA (#119).</summary>
     public static IServiceCollection AddFreesideRefundWorker(this IServiceCollection services)
     {
+        // The web app registers these with checkout; the worker needs them for its own pass.
+        services.TryAddScoped<RefundExecution>();
+        services.TryAddScoped<RefundSla>();
         services.AddHostedService<RefundSweepService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Messaging.IOutboxHandler, RefundSlaWarningEmailHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Messaging.IOutboxHandler, RefundStrikeEmailHandler>());

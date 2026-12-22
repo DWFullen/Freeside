@@ -25,6 +25,17 @@ public sealed class StartupTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public void The_refund_pass_can_resolve_what_it_runs()
+    {
+        using var host = BuildHost("regtest", withDatabase: true);
+        using var scope = host.Services.CreateScope();
+
+        // The hourly pass resolves these in its own scope (#118, #119); a missing registration only shows at run time.
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<Freeside.Infrastructure.Refunds.RefundExecution>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<Freeside.Infrastructure.Refunds.RefundSla>());
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

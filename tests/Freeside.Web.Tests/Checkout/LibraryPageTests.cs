@@ -138,6 +138,104 @@ public sealed partial class LibraryPageTests(AuthServices services)
             ("status", status), ("developer", title.DeveloperId));
 
     /// <summary>Checks out a new title and settles it on the fake Strike rail. Returns the claim code for a guest.</summary>
+    [Fact]
+    public async Task A_code_added_to_an_account_opens_through_the_account_and_no_longer_on_its_own()
+    {
+        await using var factory = new AuthWebFactory(services, _fakes);
+        using var guest = factory.CreateClient();
+        var (title, code) = await BuyAsync(factory, guest);
+
+        using var buyer = factory.CreateClient();
+        await SignedIn.AccountAsync(services, buyer);
+        using var added = await PostAsync(buyer, "Claim", ("ClaimCode", code!));
+        var html = await added.Content.ReadAsStringAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        Assert.Contains("Added 1 purchase to your account.", html, StringComparison.Ordinal);
+        Assert.Contains(title.Name, await buyer.GetStringAsync(_library, Ct), StringComparison.Ordinal);
+
+        using var other = factory.CreateClient();
+        using var reopened = await PostAsync(other, "Claim", ("ClaimCode", code!));
+        Assert.Contains("match a purchase", await reopened.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal(1L, await PostgresFixture.ScalarAsync<long>(services.Postgres.SuperuserConnectionString,
+            $"SELECT count(*) FROM ledger_entries WHERE entry_type = 'claim.code' AND next_state = 'Attached' AND subject_id = '{Infrastructure.Checkout.ClaimTokens.Hash(code!)}'"));
+    }
+
+    [Fact]
+    public async Task Codes_opened_in_the_browser_are_added_when_the_buyer_signs_in()
+    {
+        await using var factory = new AuthWebFactory(services, _fakes);
+        using var client = factory.CreateClient();
+        var (title, code) = await BuyAsync(factory, client);
+        using (var claimed = await PostAsync(client, "Claim", ("ClaimCode", code!)))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, claimed.StatusCode);
+        }
+
+        await SignedIn.AccountAsync(services, client);
+        Assert.Contains("data-testid=\"attach\"", await client.GetStringAsync(_library, Ct), StringComparison.Ordinal);
+        using var attached = await PostAsync(client, "Attach");
+
+        Assert.Contains("Added 1 purchase", await attached.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Contains("freeside-library=;", string.Join(';', attached.Headers.GetValues("Set-Cookie")), StringComparison.Ordinal);
+        Assert.Contains(title.Name, await client.GetStringAsync(_library, Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_replaced_code_stops_working_and_the_new_one_opens_everything_including_after_adding_it_to_an_account()
+    {
+        await using var factory = new AuthWebFactory(services, _fakes);
+        using var guest = factory.CreateClient();
+        var (title, code) = await BuyAsync(factory, guest);
+
+        using var replaced = await PostAsync(guest, "Replace", ("ClaimCode", code!));
+        var html = await replaced.Content.ReadAsStringAsync(Ct);
+        var fresh = NewCode().Match(html).Groups[1].Value;
+
+        Assert.Equal(43, fresh.Length);
+        Assert.NotEqual(code, fresh);
+        Assert.Contains(title.Name, html, StringComparison.Ordinal);
+
+        using var other = factory.CreateClient();
+        using (var old = await PostAsync(other, "Claim", ("ClaimCode", code!)))
+        {
+            Assert.Contains("match a purchase", await old.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        using (var again = await PostAsync(other, "Replace", ("ClaimCode", code!)))
+        {
+            Assert.Contains("match a purchase", await again.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        // The browser that replaced it keeps its library through the new code.
+        Assert.Contains(title.Name, await guest.GetStringAsync(_library, Ct), StringComparison.Ordinal);
+
+        using var buyer = factory.CreateClient();
+        await SignedIn.AccountAsync(services, buyer);
+        using (var added = await PostAsync(buyer, "Claim", ("ClaimCode", fresh)))
+        {
+            Assert.Contains("Added 1 purchase", await added.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        Assert.Contains(title.Name, await buyer.GetStringAsync(_library, Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Claim_code_attempts_are_rate_limited()
+    {
+        await using var factory = new AuthWebFactory(services, new Dictionary<string, string?>(_fakes) { ["Auth:RateLimit:PermitLimit"] = "2" });
+        using var client = factory.CreateClient();
+
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 3; i++)
+        {
+            using var response = await PostAsync(client, "Claim", ("ClaimCode", new string('A', 43)));
+            statuses.Add(response.StatusCode);
+        }
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
+    }
+
     private async Task<(CheckoutSeed.SeededTitle Title, string? ClaimCode)> BuyAsync(AuthWebFactory factory, HttpClient client)
     {
         var title = await CheckoutSeed.ListedTitleAsync(services.AppConnectionString, PriceAmount.Usd(500));
@@ -168,6 +266,9 @@ public sealed partial class LibraryPageTests(AuthServices services)
         using var form = new FormUrlEncodedContent(fields.Select(f => KeyValuePair.Create(f.Name, f.Value)).Append(KeyValuePair.Create("__RequestVerificationToken", token)));
         return await client.PostAsync(new Uri($"/library?handler={handler}", UriKind.Relative), form, Ct);
     }
+
+    [GeneratedRegex("data-testid=\"new-claim-code\">([A-Za-z0-9_-]{43})</code>")]
+    private static partial Regex NewCode();
 
     [GeneratedRegex("<code>([A-Za-z0-9_-]{43})</code>")]
     private static partial Regex ClaimCode();

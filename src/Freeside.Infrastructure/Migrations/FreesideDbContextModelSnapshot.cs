@@ -1706,6 +1706,51 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Library.ClaimCodeRecord", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("token_hash")
+                        .IsFixedLength();
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("ReplacedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("replaced_by")
+                        .IsFixedLength();
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.HasKey("TokenHash")
+                        .HasName("pk_claim_code_states");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_claim_code_states_account_id");
+
+                    b.HasIndex("ReplacedBy")
+                        .HasDatabaseName("ix_claim_code_states_replaced_by");
+
+                    b.ToTable("claim_code_states", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_claim_code_states_state", "state IN ('Attached', 'Replaced')");
+
+                            t.HasCheckConstraint("ck_claim_code_states_target", "(state = 'Attached' AND account_id IS NOT NULL AND replaced_by IS NULL) OR (state = 'Replaced' AND replaced_by IS NOT NULL AND account_id IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Messaging.InboxRecord", b =>
                 {
                     b.Property<long>("Id")

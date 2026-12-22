@@ -1,7 +1,5 @@
-using System.Security.Claims;
 using Freeside.Core.Orders;
 using Freeside.Infrastructure.Artifacts;
-using Freeside.Infrastructure.Checkout;
 using Freeside.Infrastructure.Library;
 using Freeside.Web.Library;
 using Microsoft.AspNetCore.Mvc;
@@ -16,7 +14,11 @@ namespace Freeside.Web.Pages.Library;
 /// still being on sale (P3).
 /// </summary>
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class IndexModel(LibraryService library, DownloadService downloads, Microsoft.Extensions.Options.IOptions<ArtifactOptions> artifacts) : PageModel
+
+// On the class: Razor Pages reads endpoint metadata from the page model, not from handler
+// methods, so a handler-level attribute is silently ignored. The policy leaves GETs unlimited.
+[EnableRateLimiting(Accounts.AuthenticationSetup.RateLimitPolicy)]
+public sealed class IndexModel(LibraryService library, ClaimCodes claimCodes, DownloadService downloads, Microsoft.Extensions.Options.IOptions<ArtifactOptions> artifacts) : PageModel
 {
     /// <summary>The download form redirects to the artifact store, which the page's CSP must allow.</summary>
     public override void OnPageHandlerExecuting(Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext context)
@@ -37,24 +39,92 @@ public sealed class IndexModel(LibraryService library, DownloadService downloads
 
     public string? Error { get; private set; }
 
-    public async Task OnGetAsync() => await LoadAsync(GuestLibraryCookie.Get(HttpContext));
+    public async Task OnGetAsync() => await LoadAsync();
 
-    [EnableRateLimiting(Accounts.AuthenticationSetup.RateLimitPolicy)]
+    /// <summary>The new code after a replacement, shown once.</summary>
+    public string? NewCode { get; private set; }
+
+    public string? Notice { get; private set; }
+
+    /// <summary>Opens a claim code in this browser, or, signed in, adds it to the account.</summary>
     public async Task<IActionResult> OnPostClaimAsync()
     {
-        var code = (ClaimCode ?? "").Trim();
-        EntitlementHolder? holder = code.Length is >= 40 and <= 64 && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
-            ? EntitlementHolder.ForClaimTokenHash(ClaimTokens.Hash(code))
-            : null;
-        if (holder is null || !await library.IsKnownClaimAsync(holder, HttpContext.RequestAborted))
+        var holder = ClaimCodes.Parse(ClaimCode);
+        if (holder is null || !await claimCodes.IsLiveAsync(holder, HttpContext.RequestAborted))
         {
             Error = "That claim code doesn't match a purchase.";
-            await LoadAsync(GuestLibraryCookie.Get(HttpContext));
+            await LoadAsync();
             return Page();
+        }
+
+        if (BuyerHolders.AccountId(User) is { } accountId)
+        {
+            return await AttachAsync([holder], accountId);
         }
 
         GuestLibraryCookie.Add(HttpContext, holder);
         return RedirectToPage();
+    }
+
+    /// <summary>Adds the claim codes opened in this browser to the signed-in account (#98).</summary>
+    public async Task<IActionResult> OnPostAttachAsync()
+    {
+        if (BuyerHolders.AccountId(User) is not { } accountId)
+        {
+            return Challenge();
+        }
+
+        return await AttachAsync(GuestLibraryCookie.Get(HttpContext), accountId);
+    }
+
+    /// <summary>
+    /// Replaces a claim code that may have leaked (#98). The buyer types the old code, proving they
+    /// hold it; the old code stops working and the new one is shown once.
+    /// </summary>
+    public async Task<IActionResult> OnPostReplaceAsync()
+    {
+        var holder = ClaimCodes.Parse(ClaimCode);
+        try
+        {
+            if (holder is null)
+            {
+                throw new ClaimCodeRefusedException("That claim code doesn't match a purchase.");
+            }
+
+            NewCode = await claimCodes.ReplaceAsync(holder, HttpContext.RequestAborted);
+            var fresh = ClaimCodes.Parse(NewCode)!;
+            GuestLibraryCookie.Replace(HttpContext, holder, fresh);
+            await LoadAsync([.. GuestLibraryCookie.Get(HttpContext).Where(h => h != holder), fresh]);
+        }
+        catch (ClaimCodeRefusedException ex)
+        {
+            Error = ex.Message;
+            await LoadAsync();
+        }
+
+        return Page();
+    }
+
+    private async Task<IActionResult> AttachAsync(IReadOnlyList<Core.Orders.EntitlementHolder> codes, Guid accountId)
+    {
+        var added = 0;
+        foreach (var code in codes)
+        {
+            try
+            {
+                await claimCodes.AttachAsync(code, accountId, HttpContext.RequestAborted);
+                added++;
+            }
+            catch (ClaimCodeRefusedException)
+            {
+                // Already added or replaced: nothing to do for this one.
+            }
+        }
+
+        GuestLibraryCookie.Clear(HttpContext);
+        Notice = added == 1 ? "Added 1 purchase to your account." : $"Added {added} purchases to your account.";
+        await LoadAsync([]);
+        return Page();
     }
 
     /// <summary>
@@ -63,7 +133,7 @@ public sealed class IndexModel(LibraryService library, DownloadService downloads
     /// </summary>
     public async Task<IActionResult> OnPostDownloadAsync(Guid build)
     {
-        var holders = Holders(GuestLibraryCookie.Get(HttpContext));
+        var holders = await BuyerHolders.ResolveAsync(HttpContext);
         var decision = await downloads.AuthorizeAsync(holders, build, HttpContext.RequestAborted);
         if (decision.Url is { } url)
         {
@@ -77,7 +147,7 @@ public sealed class IndexModel(LibraryService library, DownloadService downloads
             DownloadRefusal.Unavailable => (StatusCodes.Status503ServiceUnavailable, "Downloads aren't available right now. Try again later."),
             _ => (StatusCodes.Status404NotFound, "That download isn't in your library."),
         };
-        await LoadAsync(GuestLibraryCookie.Get(HttpContext));
+        await LoadAsync();
         return Page();
     }
 
@@ -87,23 +157,15 @@ public sealed class IndexModel(LibraryService library, DownloadService downloads
         return RedirectToPage();
     }
 
+    private Task LoadAsync() => LoadAsync(GuestLibraryCookie.Get(HttpContext));
+
     private async Task LoadAsync(IReadOnlyList<EntitlementHolder> guestHolders)
     {
-        var holders = Holders(guestHolders);
-        SignedIn = holders.Count > guestHolders.Count;
+        var accountId = BuyerHolders.AccountId(User);
+        SignedIn = accountId is not null;
         GuestClaims = guestHolders.Count;
+        var holders = await claimCodes.HoldersAsync(accountId, guestHolders, HttpContext.RequestAborted);
         Titles = await library.ForAsync(holders, HttpContext.RequestAborted);
-    }
-
-    private List<EntitlementHolder> Holders(IReadOnlyList<EntitlementHolder> guestHolders)
-    {
-        var holders = guestHolders.ToList();
-        if (Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var accountId))
-        {
-            holders.Add(EntitlementHolder.ForAccount(accountId));
-        }
-
-        return holders;
     }
 
     public static string Size(long bytes) => bytes switch

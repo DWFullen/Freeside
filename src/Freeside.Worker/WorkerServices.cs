@@ -4,6 +4,7 @@ using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Artifacts;
 using Freeside.Infrastructure.Catalog;
 using Freeside.Infrastructure.Database;
+using Freeside.Infrastructure.Dmca;
 using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Operations;
 using Freeside.Infrastructure.Fees;
@@ -44,6 +45,7 @@ public static class WorkerServices
         services.AddFreesideSalesTaxReport(worker: true);
         services.AddFreesideReconciliation(worker: true);
         services.AddFreesideReviewQueue(worker: true);
+        services.AddFreesideDmca(worker: true);
         services.AddHostedService<StartupLogger>();
         return services;
     }

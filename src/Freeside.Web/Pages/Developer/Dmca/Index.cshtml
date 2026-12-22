@@ -1,0 +1,51 @@
+@page "/developer/dmca"
+@model Freeside.Web.Pages.Developer.Dmca.IndexModel
+@using Freeside.Infrastructure.Dmca
+@{
+    ViewData["Title"] = "DMCA notices";
+}
+<h1>DMCA notices</h1>
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+@if (Model.Message is not null)
+{
+  <p role="status">@Model.Message</p>
+}
+@if (Model.Notices.Count == 0)
+{
+  <p data-testid="none">No notices hold against your titles.</p>
+}
+@foreach (var notice in Model.Notices)
+{
+  <section data-notice="@notice.Id">
+    <h2>Notice of @notice.ReceivedAt.UtcDateTime.ToString("yyyy-MM-dd"): @notice.Status</h2>
+    <p>From @notice.ComplainantName, @notice.ComplainantEmail, @notice.ComplainantContact</p>
+    <p>Work: @notice.Work</p>
+    <p>Material: @notice.Material</p>
+    @if (notice.Status == DmcaStatus.Upheld)
+    {
+      <form method="post" asp-page-handler="Counter">
+        <h3>Send a counter-notice</h3>
+        <p>Only if you believe the title was removed by mistake or misidentification. The complainant receives everything below. This isn't legal advice.</p>
+        <input type="hidden" name="NoticeId" value="@notice.Id">
+        <label for="Counter_Statement">What was removed and where it appeared</label>
+        <textarea asp-for="Counter.Statement" required maxlength="4000"></textarea>
+        <label for="Counter_Name">Your full legal name</label>
+        <input asp-for="Counter.Name" required maxlength="320">
+        <label for="Counter_Contact">Your address and telephone number</label>
+        <textarea asp-for="Counter.Contact" required maxlength="4000"></textarea>
+        <label><input asp-for="Counter.GoodFaithMistake" type="checkbox"> Under penalty of perjury, I have a good-faith belief the material was removed or disabled as a result of mistake or misidentification.</label>
+        <label><input asp-for="Counter.ConsentsToJurisdiction" type="checkbox"> I consent to the jurisdiction of the federal district court for my address (or, outside the US, any judicial district where Freeside may be found), and I will accept service of process from the person who sent the notice.</label>
+        <label for="Counter_Signature">Signature: type your full name</label>
+        <input asp-for="Counter.Signature" required maxlength="320">
+        <button type="submit">Send counter-notice</button>
+      </form>
+    }
+    else if (notice.ReinstateAfter is { } after && notice.Status == DmcaStatus.CounterNoticed)
+    {
+      <p>Your counter-notice was sent. The title goes back on sale after @after.UtcDateTime.ToString("yyyy-MM-dd") unless the complainant reports a court action.</p>
+    }
+  </section>
+}

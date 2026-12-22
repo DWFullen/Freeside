@@ -149,6 +149,31 @@ public sealed class OperatorConsoleTests(AuthServices services)
         await Assert.ThrowsAsync<ReviewRefusedException>(() => reviews.ResolveAsync(ReviewKind.TitleSample, titleId.ToString("D"), ReviewAction.Approve, "operator:test", "again", Ct));
     }
 
+    [Fact]
+    public async Task A_flagged_title_name_is_cleared_or_rejected_by_an_operator()
+    {
+        await using var factory = new AuthWebFactory(services);
+        var seeded = await CheckoutSeed.ListedTitleAsync(services.AppConnectionString, Core.Catalog.PriceAmount.Usd(500));
+        var titleId = await CheckoutSeed.TitleIdAsync(services.AppConnectionString, seeded);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Infrastructure.FreesideDbContext>();
+        var title = db.Titles.Single(t => t.Id == titleId);
+        await scope.ServiceProvider.GetRequiredService<Core.Persistence.IUnitOfWork>().ExecuteAsync(
+            ct => scope.ServiceProvider.GetRequiredService<Core.Ledger.ILedgerWriter>().AppendAsync(
+                Infrastructure.Catalog.TitleCuration.Entry(title, Infrastructure.Catalog.TitleCuration.Flagged, Infrastructure.Catalog.TitleCuration.Normalize(title.Name), "system", "name close to another", "c", DateTimeOffset.UtcNow), ct),
+            Ct);
+        var reviews = scope.ServiceProvider.GetRequiredService<OperatorReviews>();
+
+        var item = Assert.Single(await reviews.ListAsync(Ct), i => i.Kind == ReviewKind.TitleName && i.Key == titleId.ToString("D"));
+        Assert.Equal([ReviewAction.Approve, ReviewAction.Reject], item.Actions);
+        await reviews.ResolveAsync(ReviewKind.TitleName, item.Key, ReviewAction.Reject, "operator:test", "Too close to an existing game.", Ct);
+
+        Assert.DoesNotContain(await reviews.ListAsync(Ct), i => i.Kind == ReviewKind.TitleName && i.Key == item.Key);
+        Assert.Equal("operator:test", await PostgresFixture.ScalarAsync<string>(
+            services.AppConnectionString,
+            $"SELECT actor FROM ledger_entries WHERE subject_id = '{titleId:D}' AND entry_type = '{Infrastructure.Catalog.TitleCuration.Rejected}'"));
+    }
+
     // The operator list comes from configuration; the account only exists once the test signs in.
     private static void MakeOperator(AuthWebFactory factory, Guid account) =>
         factory.Services.GetRequiredService<IOptionsMonitor<OperatorOptions>>().CurrentValue.AccountIds.Add(account);

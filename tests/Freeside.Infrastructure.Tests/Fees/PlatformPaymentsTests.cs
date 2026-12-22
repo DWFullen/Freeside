@@ -1,4 +1,5 @@
 using Freeside.Core.Catalog;
+using Freeside.Infrastructure.Catalog;
 using Freeside.Core.Fees;
 using Freeside.Core.Ledger;
 using Freeside.Core.Monetary;
@@ -78,7 +79,7 @@ public sealed class PlatformPaymentsTests(PostgresFixture postgres) : IAsyncLife
     {
         var (developer, title) = await SeedAsync();
 
-        await Assert.ThrowsAsync<ListingRefusedException>(() => With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "dev", "corr", Ct)));
+        await Assert.ThrowsAsync<ListingRefusedException>(() => With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "dev", "corr", ownershipAttested: true, Ct)));
         Assert.Equal(TitleStatus.Draft, await StatusAsync(title));
     }
 
@@ -103,7 +104,7 @@ public sealed class PlatformPaymentsTests(PostgresFixture postgres) : IAsyncLife
 
         Assert.Equal(PlatformPaymentState.Paid, (await PaymentAsync(payment.Id)).State);
         Assert.Equal(10_000, (await With<FeeAccounts, FeeAccount>(a => a.GetAsync(developer, Ct))).PrepaidMinor);
-        Assert.Equal(TitleStatus.Listed, await With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "dev", "corr", Ct)));
+        Assert.Equal(TitleStatus.Listed, await With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "dev", "corr", ownershipAttested: true, Ct)));
         await Assert.ThrowsAsync<PlatformPaymentRefusedException>(() => With<PlatformPayments, PlatformPayment>(p => p.StartListingFeeAsync(developer, title, "corr-again", Ct)));
     }
 
@@ -201,7 +202,7 @@ public sealed class PlatformPaymentsTests(PostgresFixture postgres) : IAsyncLife
         _strike.Settle(lightning);
         await RefreshAsync(lightning);
 
-        Assert.Equal(TitleStatus.Held, await With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "dev", "corr", Ct)));
+        Assert.Equal(TitleStatus.Held, await With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "dev", "corr", ownershipAttested: true, Ct)));
     }
 
     [Fact]
@@ -299,24 +300,85 @@ public sealed class PlatformPaymentsTests(PostgresFixture postgres) : IAsyncLife
         return db.PlatformPayments.Single(p => p.Id == id);
     }
 
+    [Fact]
+    public async Task Listing_needs_a_complete_store_page_an_attestation_and_review_of_a_close_name()
+    {
+        var unique = Guid.NewGuid().ToString("N")[..10];
+        var (first, firstTitle) = await SeedAsync(name: $"Starfall {unique} Odyssey");
+        await PayListingFeeAsync(first, firstTitle);
+        Assert.Equal(TitleStatus.Listed, await With<TitleListing, TitleStatus>(l => l.ListAsync(first, firstTitle, "account:first", "c1", ownershipAttested: true, Ct)));
+
+        var (developer, title) = await SeedAsync(name: $"The Star-fall {unique.ToUpperInvariant()} Odyssey!", complete: false);
+        await PayListingFeeAsync(developer, title);
+
+        var incomplete = await Assert.ThrowsAsync<ListingRefusedException>(() => With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "account:dev", "c2", ownershipAttested: true, Ct)));
+        Assert.Contains("a summary, a description, system requirements", incomplete.Message, StringComparison.Ordinal);
+
+        await using (var db = PostgresFixture.CreateContext(postgres.AppConnectionString))
+        {
+            var row = db.Titles.Single(t => t.Id == title);
+            row.UpdateStorePage(row.Name, "A game.", "About the game.", "Any 64-bit CPU", [], DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var unattested = await Assert.ThrowsAsync<ListingRefusedException>(() => With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "account:dev", "c3", ownershipAttested: false, Ct)));
+        Assert.Contains("rights to sell", unattested.Message, StringComparison.Ordinal);
+
+        // Same name once normalized: an operator looks first. Asking again doesn't flag it twice.
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var close = await Assert.ThrowsAsync<ListingRefusedException>(() => With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "account:dev", "c4", ownershipAttested: true, Ct)));
+            Assert.Contains("checks it by hand", close.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(TitleStatus.Draft, await StatusAsync(title));
+        Assert.Equal(1L, await PostgresFixture.ScalarAsync<long>(postgres.AppConnectionString, $"SELECT count(*) FROM ledger_entries WHERE subject_id = '{title}' AND entry_type = '{TitleCuration.Flagged}'"));
+
+        await using (var scope = _services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FreesideDbContext>();
+            var row = db.Titles.Single(t => t.Id == title);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteAsync(
+                ct => scope.ServiceProvider.GetRequiredService<ILedgerWriter>().AppendAsync(TitleCuration.Entry(row, TitleCuration.Cleared, TitleCuration.Normalize(row.Name), "operator:test", "different game", "c5", DateTimeOffset.UtcNow), ct),
+                Ct);
+        }
+
+        Assert.Equal(TitleStatus.Listed, await With<TitleListing, TitleStatus>(l => l.ListAsync(developer, title, "account:dev", "c6", ownershipAttested: true, Ct)));
+        Assert.Equal("account:dev", await PostgresFixture.ScalarAsync<string>(postgres.AppConnectionString, $"SELECT actor FROM ledger_entries WHERE subject_id = '{title}' AND entry_type = '{TitleCuration.Attested}'"));
+    }
+
+    private async Task PayListingFeeAsync(Guid developer, Guid title)
+    {
+        var payment = await With<PlatformPayments, PlatformPayment>(p => p.StartListingFeeAsync(developer, title, "corr-fee-" + title.ToString("N"), Ct));
+        var lightning = await InvoiceAsync(payment, RailId.Strike);
+        _strike.Settle(lightning);
+        await RefreshAsync(lightning);
+    }
+
     private async Task<TitleStatus> StatusAsync(Guid title)
     {
         await using var db = PostgresFixture.CreateContext(postgres.SuperuserConnectionString);
         return db.Titles.Single(t => t.Id == title).Status;
     }
 
-    private async Task<(Guid Developer, Guid Title)> SeedAsync(ContentClassification classification = ContentClassification.General)
+    private async Task<(Guid Developer, Guid Title)> SeedAsync(ContentClassification classification = ContentClassification.General, string? name = null, bool complete = true)
     {
         await using var db = PostgresFixture.CreateContext(postgres.AppConnectionString);
         var now = DateTimeOffset.UtcNow;
         var user = new FreesideUser { Id = Guid.NewGuid(), UserName = Guid.NewGuid().ToString("N"), CreatedAt = now };
         var developer = new Developer(Guid.NewGuid(), user.Id, "dev-" + Guid.NewGuid().ToString("N")[..12], "Studio", now);
-        var title = new Title(Guid.NewGuid(), developer.Id, "title-" + Guid.NewGuid().ToString("N")[..8], "A Game", now);
+        var title = new Title(Guid.NewGuid(), developer.Id, "title-" + Guid.NewGuid().ToString("N")[..8], name ?? "Game " + Guid.NewGuid().ToString("N"), now);
         title.SetPrice(TitlePrice.Fixed(PriceAmount.Usd(1_500)), now);
+        if (complete)
+        {
+            title.UpdateStorePage(title.Name, "A game.", "About the game.", "Any 64-bit CPU", ["Violence"], now);
+        }
+
         title.Classify(classification, adultTitlesOpen: false, now);
         db.Users.Add(user);
         db.Developers.Add(developer);
         db.Titles.Add(title);
+        db.Builds.Add(new Build(Guid.NewGuid(), title.Id, BuildOs.Linux, "1.0", Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)), 10, "game.zip", now));
         await db.SaveChangesAsync(Ct);
         return (developer.Id, title.Id);
     }

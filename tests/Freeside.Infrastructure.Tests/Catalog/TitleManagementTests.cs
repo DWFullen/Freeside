@@ -80,7 +80,7 @@ public sealed class TitleManagementTests(PostgresFixture postgres) : IAsyncLifet
         await Assert.ThrowsAsync<TitleNotFoundException>(() => Titles(t => t.UpdateStorePageAsync(other, title.Id, "Hijacked", null, null, null, null, Ct)));
         await Assert.ThrowsAsync<TitleNotFoundException>(() => Titles(t => t.SetPriceAsync(other, title.Id, TitlePrice.Free, Ct)));
         await Assert.ThrowsAsync<TitleNotFoundException>(() => Titles(t => t.DelistAsync(other, title.Id, Ct)));
-        await Assert.ThrowsAsync<TitleNotFoundException>(() => Titles(t => t.ListAsync(other, title.Id, "c", Ct)));
+        await Assert.ThrowsAsync<TitleNotFoundException>(() => Titles(t => t.ListAsync(other, title.Id, "c", ownershipAttested: true, Ct)));
         await Assert.ThrowsAsync<TitleNotFoundException>(() => Titles(t => t.MineAsync(Guid.NewGuid(), Ct)));
         Assert.Equal("Mine", (await Titles(t => t.GetAsync(owner, title.Id, Ct))).Title.Name);
     }
@@ -107,7 +107,7 @@ public sealed class TitleManagementTests(PostgresFixture postgres) : IAsyncLifet
         var title = await Titles(t => t.CreateAsync(account, "unpaid", "Unpaid", Ct));
         await Titles(t => t.SetPriceAsync(account, title.Id, TitlePrice.Fixed(PriceAmount.Usd(500)), Ct));
 
-        var refused = await Assert.ThrowsAsync<TitleEditRefusedException>(() => Titles(t => t.ListAsync(account, title.Id, "c", Ct)));
+        var refused = await Assert.ThrowsAsync<TitleEditRefusedException>(() => Titles(t => t.ListAsync(account, title.Id, "c", ownershipAttested: true, Ct)));
         Assert.Contains("listing fee", refused.Message, StringComparison.Ordinal);
     }
 

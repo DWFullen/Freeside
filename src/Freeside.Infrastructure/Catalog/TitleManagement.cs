@@ -111,7 +111,7 @@ public sealed class TitleManagement(FreesideDbContext db, IUnitOfWork unitOfWork
         }, cancellationToken);
 
     /// <summary>Lists the title (after its listing fee; adult titles are held). See <see cref="TitleListing"/>.</summary>
-    public async Task<TitleStatus> ListAsync(Guid accountId, Guid titleId, string correlationId, CancellationToken cancellationToken = default)
+    public async Task<TitleStatus> ListAsync(Guid accountId, Guid titleId, string correlationId, bool ownershipAttested, CancellationToken cancellationToken = default)
     {
         var developer = await RequireDeveloperAsync(accountId, cancellationToken).ConfigureAwait(false);
         if (!await db.Titles.AnyAsync(t => t.Id == titleId && t.DeveloperId == developer.Id, cancellationToken).ConfigureAwait(false))
@@ -121,7 +121,7 @@ public sealed class TitleManagement(FreesideDbContext db, IUnitOfWork unitOfWork
 
         try
         {
-            return await listing.ListAsync(developer.Id, titleId, $"account:{accountId:D}", correlationId, cancellationToken).ConfigureAwait(false);
+            return await listing.ListAsync(developer.Id, titleId, $"account:{accountId:D}", correlationId, ownershipAttested, cancellationToken).ConfigureAwait(false);
         }
         catch (ListingRefusedException ex)
         {

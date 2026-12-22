@@ -29,8 +29,8 @@
   <h2>Listing</h2>
   @if (title.Status is TitleStatus.Draft or TitleStatus.Delisted)
   {
-    <p>Listing needs a price and the title's $100 listing fee, which is credited to <a href="/developer/fees">your fee account</a>.</p>
-    <form method="post" asp-page-handler="List"><button type="submit">List for sale</button></form>
+    <p>Listing needs a price, a summary, a description, system requirements, a published build (and content descriptors for a Mature or Adult title), and the title's $100 listing fee, which is credited to <a href="/developer/fees">your fee account</a>.</p>
+    <form method="post" asp-page-handler="List"><label><input type="checkbox" name="OwnershipAttested" value="true" required> I own this title or have the rights to sell it, as the developer agreement requires.</label> <button type="submit">List for sale</button></form>
   }
   @if (title.Status is TitleStatus.Listed or TitleStatus.Held)
   {

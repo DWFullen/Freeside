@@ -71,4 +71,73 @@ public sealed class LibraryService(FreesideDbContext db)
                 g.Where(o => o.OrderId != null && o.Status == EntitlementStatus.Active).Select(o => (Guid?)o.Id).FirstOrDefault()))
             .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)];
     }
+
+    /// <summary>
+    /// The buyer's whole library as one JSON document (#102; project.md §7): every owned title with
+    /// its builds' checksums, and the signed receipt of every purchase, plus the platform's receipt
+    /// keys. Enough to prove ownership and check downloads offline, even if Freeside goes away.
+    /// </summary>
+    public async Task<LibraryExport> ExportAsync(IReadOnlyCollection<EntitlementHolder> holders, string host, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var titles = await ForAsync(holders, cancellationToken).ConfigureAwait(false);
+        var accounts = holders.Where(h => h.Kind == HolderKind.Account).Select(h => h.Id).ToList();
+        var tokens = holders.Where(h => h.Kind == HolderKind.ClaimToken).Select(h => h.Id).ToList();
+        var receipts = holders.Count == 0 ? [] : await (
+                from entitlement in db.Entitlements.AsNoTracking()
+                where entitlement.OrderId != null && entitlement.Status != EntitlementStatus.Revoked
+                    && ((entitlement.HolderKind == HolderKind.Account && accounts.Contains(entitlement.HolderId))
+                        || (entitlement.HolderKind == HolderKind.ClaimToken && tokens.Contains(entitlement.HolderId)))
+                join receipt in db.Receipts.AsNoTracking() on entitlement.OrderId equals receipt.OrderId
+                select new { entitlement.TitleId, receipt.Id, receipt.Payload, receipt.Jws, receipt.KeyId })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var keys = await db.Set<Receipts.ReceiptKeyRecord>().AsNoTracking().OrderBy(k => k.FirstUsedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        return new LibraryExport(
+            "freeside-library-export",
+            1,
+            host,
+            now,
+            [.. keys.Select(ReceiptKeys.Jwk)],
+            [.. titles.Select(t => new LibraryExportTitle(
+                t.TitleId,
+                t.Name,
+                t.DeveloperName,
+                [.. t.Builds.Select(b => new LibraryExportBuild(b.Os.ToString(), b.Version, b.FileName, b.SizeBytes, b.Sha256))],
+                [.. receipts.Where(r => r.TitleId == t.TitleId).DistinctBy(r => r.Id)
+                    .Select(r => new LibraryExportReceipt(r.Id, System.Text.Json.JsonDocument.Parse(r.Payload).RootElement.Clone(), r.Jws, r.KeyId))]))]);
+    }
+}
+
+public sealed record LibraryExport(
+    string Format,
+    int Version,
+    string Host,
+    DateTimeOffset ExportedAt,
+    IReadOnlyList<ReceiptJwk> ReceiptKeys,
+    IReadOnlyList<LibraryExportTitle> Titles);
+
+public sealed record LibraryExportTitle(Guid TitleId, string Name, string Developer, IReadOnlyList<LibraryExportBuild> Builds, IReadOnlyList<LibraryExportReceipt> Receipts);
+
+public sealed record LibraryExportBuild(string Os, string Version, string FileName, long SizeBytes, string Sha256);
+
+/// <summary>A receipt: the payload as JSON, and the platform's JWS over it (null while signing is pending).</summary>
+public sealed record LibraryExportReceipt(Guid ReceiptId, System.Text.Json.JsonElement Payload, string? Jws, string? KeyId);
+
+/// <summary>A receipt key as a JWK (RFC 7517), for <c>/.well-known/freeside-receipt-keys.json</c> and exports.</summary>
+public sealed record ReceiptJwk(
+    [property: System.Text.Json.Serialization.JsonPropertyName("kty")] string Kty,
+    [property: System.Text.Json.Serialization.JsonPropertyName("crv")] string Crv,
+    [property: System.Text.Json.Serialization.JsonPropertyName("x")] string X,
+    [property: System.Text.Json.Serialization.JsonPropertyName("y")] string Y,
+    [property: System.Text.Json.Serialization.JsonPropertyName("kid")] string Kid,
+    [property: System.Text.Json.Serialization.JsonPropertyName("alg")] string Alg,
+    [property: System.Text.Json.Serialization.JsonPropertyName("use")] string Use);
+
+public static class ReceiptKeys
+{
+    public static ReceiptJwk Jwk(Receipts.ReceiptKeyRecord key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return new("EC", "P-256", key.X, key.Y, key.KeyId, "ES256", "sig");
+    }
 }

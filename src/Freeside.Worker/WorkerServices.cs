@@ -8,6 +8,7 @@ using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Fees;
 using Freeside.Infrastructure.Payments;
 using Freeside.Infrastructure.Payouts.Signed;
+using Freeside.Infrastructure.Receipts;
 using Freeside.Infrastructure.Refunds;
 using Freeside.Infrastructure.Security;
 using Freeside.Infrastructure.Uploads;
@@ -37,6 +38,7 @@ public static class WorkerServices
         services.AddFreesideArtifactPublishing(configuration);
         services.AddFreesideCatalogMonitoring();
         services.AddFreesideRefundWorker();
+        services.AddFreesideReceipts(configuration, worker: true);
         services.AddHostedService<StartupLogger>();
         return services;
     }

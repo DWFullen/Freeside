@@ -66,6 +66,7 @@ app.MapBtcpayWebhooks();
 app.MapCheckoutStatus();
 app.MapFakeArtifacts();
 app.MapBuildManifests();
+app.MapReceiptKeys();
 app.MapFakeQuarantine();
 app.MapPayoutTransparency();
 app.MapStorefrontThemes();

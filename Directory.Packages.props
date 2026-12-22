@@ -7,6 +7,7 @@
   <ItemGroup Label="Runtime">
     <PackageVersion Include="Azure.Extensions.AspNetCore.DataProtection.Keys" Version="1.6.5" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
+    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.11.0" />
     <!-- The newest Greenfield client on NuGet. The Start9 node and the regtest stack run BTCPay 2.5.1;
          the regtest suite is what proves the two work together (ADR 0013). -->
     <PackageVersion Include="BTCPayServer.Client" Version="2.4.4" />

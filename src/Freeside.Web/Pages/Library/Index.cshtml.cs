@@ -41,6 +41,29 @@ public sealed class IndexModel(LibraryService library, ClaimCodes claimCodes, Do
 
     public async Task OnGetAsync() => await LoadAsync();
 
+    private static readonly System.Text.Json.JsonSerializerOptions _export = new()
+    {
+        PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.SnakeCaseLower,
+        WriteIndented = true,
+    };
+
+    /// <summary>
+    /// The whole library as JSON, with signed receipts and the receipt keys (#102; project.md §7),
+    /// so the buyer can prove ownership and check downloads without Freeside.
+    /// </summary>
+    public async Task<IActionResult> OnGetExportAsync()
+    {
+        var holders = await BuyerHolders.ResolveAsync(HttpContext);
+        if (holders.Count == 0)
+        {
+            return RedirectToPage();
+        }
+
+        var export = await library.ExportAsync(holders, Request.Host.Host, DateTimeOffset.UtcNow, HttpContext.RequestAborted);
+        var file = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(export, _export);
+        return File(file, "application/json", $"freeside-library-{DateTimeOffset.UtcNow:yyyy-MM-dd}.json");
+    }
+
     /// <summary>The new code after a replacement, shown once.</summary>
     public string? NewCode { get; private set; }
 

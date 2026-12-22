@@ -25,3 +25,4 @@ Rules:
 | [0012](0012-terraform-avm-state-backend.md) | Terraform with Azure Verified Modules, the state backend, and secrets kept out of state | Accepted | — |
 | [0013](0013-btcpay-on-operator-start9-node.md) | BTCPay Server runs on the operator's Start9 node, not in Azure | Accepted | — |
 | [0014](0014-build-manifest-signing.md) | Build manifests are signed by the developer's pinned Nostr key | Accepted | — |
+| [0015](0015-receipt-signing-key.md) | Receipts are signed with an ECDSA P-256 key held in Key Vault | Accepted | — |

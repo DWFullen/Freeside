@@ -328,7 +328,7 @@ The user's direction: self-serve, judged automatically against platform standard
 - The purchase grants a permanent right to download and keep the DRM-free files. Games never need an account, a client or a network connection to run.
 - The developer agreement grants the platform a **perpetual right to deliver purchased builds to existing owners**, including after delisting or account closure (P3).
 - *Default:* keep the current build and **every build an owner downloaded**. Owners can reach older versions.
-- **Signed receipts:** each purchase gets a receipt signed with the platform's Ed25519 key (order ID, title, version scope, buyer identifier hash, timestamp). Buyers can export their whole library as JSON with the receipts, so they can prove ownership even if the platform goes away.
+- **Signed receipts:** each purchase gets a receipt signed with the platform's ECDSA P-256 key, held in Key Vault (ES256, ADR 0015) (order ID, title, version scope, buyer identifier hash, timestamp). Buyers can export their whole library as JSON with the receipts, so they can prove ownership even if the platform goes away.
 - **Wind-down commitment:** if the platform ever shuts down, it will give at least 90 days' notice with downloads kept open, and publish the policy up front (*Default*).
 
 ---
@@ -425,6 +425,7 @@ The user's direction: self-serve, judged automatically against platform standard
 | 0011 | Account and authenticator model, and the permanent Lightning Login host (§3.3) |
 | 0012 | Terraform with Azure Verified Modules, the state backend, and secrets kept out of state (written) |
 | 0013 | BTCPay Server on the operator's Start9 node, not in Azure (written, D20) |
+| 0015 | Receipt signing: ECDSA P-256 in Key Vault, published JWK Set (written, #15) |
 
 ## Non-goals
 

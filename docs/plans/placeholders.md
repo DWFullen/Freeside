@@ -51,6 +51,6 @@ Rules (`docs/plans/phase-0.md`, ADR 0012, ADR 0013):
 | `geoip` | IP geolocation provider and licence | P5 geo evidence | yes |
 | `sanctions-screening` | OFAC screening source or provider | Developer onboarding (`project.md` §5) | no |
 | `csam-hash-matching` | Known-CSAM hash-matching vendor and access | Title curation (`project.md` §5, §6) | no |
-| `receipt-signing-key` | Key type and custody for signed receipts (Q11) | `project.md` §7 | no |
+| `receipt-signing-key` | The Key Vault EC-HSM P-256 key that signs receipts (ADR 0015); `Receipts:KeyVaultKeyId` | `project.md` §7 | yes |
 | `nostr-relays` | Relay list for payout-config commitments (D16): at least 3 `wss://` relays run by different operators | `project.md` P4; `payments.md` §6.2; `Payouts:Signed:Relays` | yes |
 | `developer-agreement` | Counsel-approved developer agreement text and its version (#126) | Developer application (#75), `DeveloperAgreement` | yes |

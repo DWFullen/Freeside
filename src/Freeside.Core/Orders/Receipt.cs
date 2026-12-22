@@ -7,12 +7,13 @@ namespace Freeside.Core.Orders;
 /// <summary>
 /// A purchase receipt (project.md §7): order, titles, version scope, a hash of the buyer's
 /// identifier, and the time. Issued in the same transaction as the entitlements (§4.5 step 4).
-/// The payload is fixed when issued; the platform's signature over it is added by #102 once the
-/// key type and custody are decided (#15).
+/// The payload is fixed when issued. The platform's ES256 signature over it (ADR 0015) is added
+/// after commit by the worker, so a signing outage never holds up a sale; a receipt is signed once.
 /// </summary>
 public sealed class Receipt
 {
-    public const int Version = 1;
+    /// <summary>2 adds the developer's and titles' names, so a receipt means something offline.</summary>
+    public const int Version = 2;
 
     private Receipt()
     {
@@ -36,10 +37,34 @@ public sealed class Receipt
 
     public DateTimeOffset IssuedAt { get; private set; }
 
-    public static Receipt Issue(Order order, IReadOnlyList<OrderLine> lines, DateTimeOffset now)
+    /// <summary>The platform's signature: a JWS in compact form over <see cref="Payload"/>, or null until signed.</summary>
+    public string? Jws { get; private set; }
+
+    /// <summary>The signing key's JWK thumbprint (RFC 7638), listed at <c>/.well-known/freeside-receipt-keys.json</c>.</summary>
+    public string? KeyId { get; private set; }
+
+    public DateTimeOffset? SignedAt { get; private set; }
+
+    /// <summary>Adds the signature. A receipt is signed once.</summary>
+    public void Sign(string jws, string keyId, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jws);
+        ArgumentException.ThrowIfNullOrWhiteSpace(keyId);
+        if (Jws is not null)
+        {
+            throw new InvalidOperationException("A receipt is signed once.");
+        }
+
+        Jws = jws;
+        KeyId = keyId;
+        SignedAt = now;
+    }
+
+    public static Receipt Issue(Order order, IReadOnlyList<OrderLine> lines, string developerName, IReadOnlyDictionary<Guid, string> titleNames, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(titleNames);
         var id = Guid.NewGuid();
 
         using var buffer = new MemoryStream();
@@ -50,12 +75,14 @@ public sealed class Receipt
             json.WriteString("receipt", id.ToString("D"));
             json.WriteString("order", order.Id.ToString("D"));
             json.WriteString("developer", order.DeveloperId.ToString("D"));
+            json.WriteString("developer_name", developerName);
             json.WriteString("holder", order.Holder.ReceiptHash());
             json.WriteStartArray("lines");
             foreach (var line in lines.OrderBy(l => l.TitleId))
             {
                 json.WriteStartObject();
                 json.WriteString("title", line.TitleId.ToString("D"));
+                json.WriteString("name", titleNames.GetValueOrDefault(line.TitleId, ""));
                 json.WriteString("version_scope", line.VersionScope);
                 json.WriteNumber("usd_minor", line.UsdMinor);
                 json.WriteNumber("amount_msat", line.AmountMsat);

@@ -99,7 +99,8 @@ public sealed class OrderModelTests
     {
         var (order, lines) = Create([Quote(500), Quote(700)]);
 
-        var receipt = Receipt.Issue(order, lines, _now);
+        var names = lines.ToDictionary(l => l.TitleId, l => "Title " + l.TitleId.ToString("N")[..4]);
+        var receipt = Receipt.Issue(order, lines, "Studio", names, _now);
 
         using var json = JsonDocument.Parse(receipt.Payload);
         var root = json.RootElement;
@@ -110,6 +111,11 @@ public sealed class OrderModelTests
         Assert.Equal(1_200, root.GetProperty("usd_minor").GetInt64());
         Assert.Equal("2026-12-21T12:00:00.0000000Z", root.GetProperty("issued_at").GetString());
         Assert.DoesNotContain(order.HolderId, receipt.Payload, StringComparison.Ordinal);
+        Assert.Equal("Studio", root.GetProperty("developer_name").GetString());
+        Assert.All(root.GetProperty("lines").EnumerateArray(), l => Assert.StartsWith("Title ", l.GetProperty("name").GetString(), StringComparison.Ordinal));
+
+        receipt.Sign("h.p.s", "kid", _now);
+        Assert.Throws<InvalidOperationException>(() => receipt.Sign("h.p.s", "kid", _now));
     }
 
     private static PriceQuote Quote(long cents) => PricingRules.Quote(TitlePrice.Fixed(PriceAmount.Usd(cents)), null, _rate);

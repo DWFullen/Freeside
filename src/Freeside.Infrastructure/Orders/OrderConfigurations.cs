@@ -114,6 +114,9 @@ internal sealed class ReceiptConfiguration : IEntityTypeConfiguration<Receipt>
         entity.HasKey(r => r.Id);
         entity.Property(r => r.Id).ValueGeneratedNever();
         entity.Property(r => r.Payload).HasMaxLength(64_000);
+        entity.Property(r => r.Jws).HasMaxLength(100_000);
+        entity.Property(r => r.KeyId).HasMaxLength(64);
+        entity.HasIndex(r => r.IssuedAt).HasFilter("jws IS NULL").HasDatabaseName("ix_receipts_unsigned");
         entity.HasIndex(r => r.OrderId).IsUnique().HasDatabaseName("ux_receipts_order_id");
         entity.HasOne<Order>().WithMany().HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Restrict);
     }

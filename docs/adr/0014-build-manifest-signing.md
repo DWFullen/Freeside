@@ -24,7 +24,7 @@
    - A valid manifest whose file tag isn't the uploaded bytes (SHA-256 computed by the platform from quarantine after the write grant expired, size, name) **rejects the upload** as a violation and deletes it.
    - A build is **verified only with both** a clean malware scan (#106) and a valid manifest. No manifest within `Uploads:ManifestTimeout` (7 days) of the clean scan rejects the upload.
 4. **Publishing:** the signed event and the checksum line are stored with the upload and are published next to the promoted build (#108), so buyers and third parties can check a download offline against the developer's npub.
-5. **The platform countersignature** (Ed25519, `project.md` §7) is part of the signed purchase receipt, not this manifest. It says what the platform delivered to whom; the manifest says what the developer published.
+5. **The platform countersignature** (ES256, ADR 0015) is part of the signed purchase receipt, not this manifest. It says what the platform delivered to whom; the manifest says what the developer published.
 
 ## Options considered
 

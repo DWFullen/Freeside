@@ -236,6 +236,64 @@ public sealed partial class LibraryPageTests(AuthServices services)
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
     }
 
+    [Fact]
+    public async Task The_export_has_every_title_with_a_receipt_that_verifies_offline_and_a_tampered_one_fails()
+    {
+        await using var factory = new AuthWebFactory(services, _fakes);
+        using var client = factory.CreateClient();
+        await SignedIn.AccountAsync(services, client);
+        var (title, _) = await BuyAsync(factory, client);
+        var titleId = await CheckoutSeed.TitleIdAsync(services.AppConnectionString, title);
+        await CheckoutSeed.AddBuildAsync(services.AppConnectionString, titleId, BuildOs.Linux, "1.0.0");
+
+        using var signer = new Infrastructure.Receipts.LocalReceiptSigner();
+        await using (var db = PostgresFixture.CreateContext(services.AppConnectionString))
+        {
+            var signing = new Infrastructure.Receipts.ReceiptSigning(db, new Infrastructure.Persistence.EfUnitOfWork(db), new Infrastructure.Ledger.EfLedgerWriter(db), signer, TimeProvider.System);
+            while (await signing.SignPendingAsync(Ct) > 0)
+            {
+            }
+        }
+
+        using var response = await client.GetAsync(new Uri("/library?handler=Export", UriKind.Relative), Ct);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+        using var export = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        var root = export.RootElement;
+        Assert.Equal("freeside-library-export", root.GetProperty("format").GetString());
+
+        var owned = Assert.Single(root.GetProperty("titles").EnumerateArray());
+        Assert.Equal(title.Name, owned.GetProperty("name").GetString());
+        Assert.Single(owned.GetProperty("builds").EnumerateArray());
+        var receipt = Assert.Single(owned.GetProperty("receipts").EnumerateArray());
+        var jws = receipt.GetProperty("jws").GetString()!;
+
+        // Verify with only what the export carries: the key set and the JWS.
+        var kid = receipt.GetProperty("key_id").GetString();
+        var jwk = root.GetProperty("receipt_keys").EnumerateArray().Single(k => k.GetProperty("kid").GetString() == kid);
+        var key = new Infrastructure.Receipts.ReceiptPublicKey(jwk.GetProperty("x").GetString()!, jwk.GetProperty("y").GetString()!);
+        var payload = Infrastructure.Receipts.ReceiptSigning.Verify(jws, key);
+        Assert.NotNull(payload);
+        using (var signed = System.Text.Json.JsonDocument.Parse(payload))
+        {
+            Assert.Equal(title.Name, signed.RootElement.GetProperty("lines")[0].GetProperty("name").GetString());
+            Assert.Equal(receipt.GetProperty("payload").GetProperty("order").GetString(), signed.RootElement.GetProperty("order").GetString());
+        }
+
+        var parts = jws.Split('.');
+        var forged = System.Buffers.Text.Base64Url.EncodeToString(System.Text.Encoding.UTF8.GetBytes(payload.Replace("\"usd_minor\":500", "\"usd_minor\":1", StringComparison.Ordinal)));
+        Assert.Null(Infrastructure.Receipts.ReceiptSigning.Verify($"{parts[0]}.{forged}.{parts[2]}", key));
+        using var other = new Infrastructure.Receipts.LocalReceiptSigner();
+        Assert.Null(Infrastructure.Receipts.ReceiptSigning.Verify(jws, await other.PublicKeyAsync(Ct)));
+
+        // The key set is public, and a signed receipt can't be signed again.
+        using var keys = System.Text.Json.JsonDocument.Parse(await factory.CreateClient().GetStringAsync(new Uri("/.well-known/freeside-receipt-keys.json", UriKind.Relative), Ct));
+        Assert.Contains(keys.RootElement.GetProperty("keys").EnumerateArray(), k => k.GetProperty("kid").GetString() == kid);
+        var resign = await Assert.ThrowsAsync<Npgsql.PostgresException>(async () =>
+            await PostgresFixture.ScalarAsync<int>(services.AppConnectionString, $"UPDATE receipts SET jws = 'x' WHERE id = '{receipt.GetProperty("receipt_id").GetString()}' RETURNING 1"));
+        Assert.Contains("already signed", resign.MessageText, StringComparison.Ordinal);
+    }
+
     private async Task<(CheckoutSeed.SeededTitle Title, string? ClaimCode)> BuyAsync(AuthWebFactory factory, HttpClient client)
     {
         var title = await CheckoutSeed.ListedTitleAsync(services.AppConnectionString, PriceAmount.Usd(500));

@@ -24,6 +24,11 @@
   </section>
 }
 
+@if (Model.Titles.Count > 0)
+{
+  <p><a href="/library?handler=Export" data-testid="export">Export your library</a> as JSON, with a signed receipt for every purchase. It proves what you own and lets you check your downloads, without Freeside. The keys that sign receipts are at <a href="/.well-known/freeside-receipt-keys.json">/.well-known/freeside-receipt-keys.json</a>.</p>
+}
+
 @if (Model.Titles.Count == 0)
 {
   <p data-testid="empty">@(Model.SignedIn || Model.GuestClaims > 0 ? "Nothing here yet. Purchases appear once their payment is confirmed." : "Sign in, or enter a claim code from a purchase, to see your titles.")</p>

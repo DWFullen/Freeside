@@ -221,7 +221,10 @@ public sealed class OrderService(
 
         await AppendAsync(FeeEntry(order, "fee.accrued", source, sourceEventId, actor, reason, $"fee:order:{order.Id}:accrued"), ct).ConfigureAwait(false);
 
-        var receipt = Receipt.Issue(order, lines, now);
+        var titleIds = lines.Select(l => l.TitleId).ToList();
+        var titleNames = await db.Titles.AsNoTracking().Where(t => titleIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct).ConfigureAwait(false);
+        var developerName = await db.Developers.AsNoTracking().Where(d => d.Id == order.DeveloperId).Select(d => d.DisplayName).SingleAsync(ct).ConfigureAwait(false);
+        var receipt = Receipt.Issue(order, lines, developerName, titleNames, now);
         db.Receipts.Add(receipt);
         await AppendAsync(OrderEntry(order, "receipt.issued", order.State, order.State, source, sourceEventId, actor, null, $"receipt:order:{order.Id}"), ct).ConfigureAwait(false);
     }

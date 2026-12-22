@@ -893,6 +893,16 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("issued_at");
 
+                    b.Property<string>("Jws")
+                        .HasMaxLength(100000)
+                        .HasColumnType("character varying(100000)")
+                        .HasColumnName("jws");
+
+                    b.Property<string>("KeyId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("key_id");
+
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid")
                         .HasColumnName("order_id");
@@ -903,8 +913,16 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("character varying(64000)")
                         .HasColumnName("payload");
 
+                    b.Property<DateTimeOffset?>("SignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("signed_at");
+
                     b.HasKey("Id")
                         .HasName("pk_receipts");
+
+                    b.HasIndex("IssuedAt")
+                        .HasDatabaseName("ix_receipts_unsigned")
+                        .HasFilter("jws IS NULL");
 
                     b.HasIndex("OrderId")
                         .IsUnique()
@@ -2410,6 +2428,35 @@ namespace Freeside.Infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_payout_configs_seq", "seq >= 1");
                         });
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Receipts.ReceiptKeyRecord", b =>
+                {
+                    b.Property<string>("KeyId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("key_id");
+
+                    b.Property<DateTimeOffset>("FirstUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_used_at");
+
+                    b.Property<string>("X")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("x");
+
+                    b.Property<string>("Y")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("y");
+
+                    b.HasKey("KeyId")
+                        .HasName("pk_receipt_keys");
+
+                    b.ToTable("receipt_keys", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>

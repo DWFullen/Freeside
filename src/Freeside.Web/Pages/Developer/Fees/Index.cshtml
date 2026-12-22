@@ -1,0 +1,94 @@
+@page "/developer/fees"
+@model Freeside.Web.Pages.Developer.Fees.IndexModel
+@using Freeside.Core.Catalog
+@using Freeside.Core.Monetary
+@using Freeside.Core.Payments
+@using Freeside.Infrastructure.Fees
+@{
+    ViewData["Title"] = "Fee account";
+    static string Usd(long cents) => new Money(cents, Currency.Usd).ToString();
+}
+<h1>Fee account</h1>
+
+<p>
+  Buyers pay you directly. Freeside's own fees (12% of each sale, and a $100 listing fee per title that is
+  credited here as prepaid fees) are kept in this account, in US dollars.
+</p>
+
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+
+<dl data-testid="balance">
+  <dt>Prepaid credit</dt><dd>@Usd(Model.Account.PrepaidMinor)</dd>
+  <dt>Fees owed</dt><dd>@Usd(Model.Account.OwedMinor)</dd>
+  @if (Model.Account.HeldMinor > 0)
+  {
+    <dt>Held by open checkouts</dt><dd>@Usd(Model.Account.HeldMinor)</dd>
+  }
+</dl>
+
+@if (Model.Payment is { } view)
+{
+  <section data-testid="platform-payment">
+    <h2>@(view.Payment.Purpose == PlatformPaymentPurpose.ListingFee ? "Listing fee" : "Top-up"): @view.Payment.Usd</h2>
+    @if (view.Payment.State == PlatformPaymentState.Paid)
+    {
+      <p role="status">Paid. @view.Payment.Usd was credited to your fee account.</p>
+    }
+    else if (Model.Qr is not null)
+    {
+      <figure>
+        @Html.Raw(Model.Qr)
+        <figcaption>Scan with any bitcoin wallet. This pays Freeside, not a developer.</figcaption>
+      </figure>
+      <p><a href="@view.PaymentUri">Open in your wallet</a></p>
+      @if (view.OnChain is not null)
+      {
+        <p>Bitcoin address: <code>@view.OnChain.Destination</code> · Amount: <code>@PaymentUri.Btc(view.OnChain.Amount.ToSats(RoundingRule.Up))</code> BTC</p>
+      }
+      @if (view.Lightning is not null)
+      {
+        <p>Lightning invoice: <code class="wrap">@view.Lightning.Destination</code></p>
+      }
+      <p>Reload this page once you've paid.</p>
+    }
+    else
+    {
+      <p role="status">This request is @view.Payment.State.ToString().ToLowerInvariant(). Start a new one below if you still need to pay.</p>
+    }
+  </section>
+}
+
+<h2>Titles</h2>
+@if (Model.Titles.Count == 0)
+{
+  <p>No titles yet.</p>
+}
+else
+{
+  <table>
+    <thead><tr><th>Title</th><th>Status</th><th>Listing fee</th><th></th></tr></thead>
+    <tbody>
+      @foreach (var title in Model.Titles)
+      {
+        <tr data-testid="title-row">
+          <td>@title.Name</td>
+          <td>@title.Status</td>
+          <td>@(title.ListingFeePaid ? "Paid" : "Not paid")</td>
+          <td>
+            @if (!title.ListingFeePaid)
+            {
+              <form method="post" asp-page-handler="ListingFee" asp-route-title="@title.Id"><button type="submit">Pay $100 listing fee</button></form>
+            }
+            else if (title.Status is TitleStatus.Draft or TitleStatus.Delisted)
+            {
+              <form method="post" asp-page-handler="List" asp-route-title="@title.Id"><button type="submit">List for sale</button></form>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

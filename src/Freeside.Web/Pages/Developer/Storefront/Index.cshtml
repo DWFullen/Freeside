@@ -1,0 +1,27 @@
+@page "/developer/storefront"
+@model Freeside.Web.Pages.Developer.Storefront.IndexModel
+@{
+    ViewData["Title"] = "Your storefront";
+}
+<h1>Your storefront</h1>
+<p>Buyers see it at <a href="/@Model.DeveloperSlug"><code>/@Model.DeveloperSlug</code></a>.</p>
+
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+@if (Model.Saved)
+{
+  <p role="status">Saved.</p>
+}
+
+<form method="post">
+  <label for="Tagline">Tagline</label>
+  <input id="Tagline" name="Tagline" value="@Model.Tagline" maxlength="@Freeside.Core.Catalog.Storefront.MaxTaglineLength">
+  <label for="About">About (Markdown; HTML and images aren't shown)</label>
+  <textarea id="About" name="About" rows="12" cols="60" maxlength="@Freeside.Core.Catalog.Storefront.MaxAboutLength">@Model.About</textarea>
+  <label for="AccentColor">Accent colour</label>
+  <input id="AccentColor" name="AccentColor" type="color" value="@(Model.AccentColor ?? "#555555")">
+  <button type="submit">Save</button>
+</form>
+<p><a href="/developer/titles">Your titles</a></p>

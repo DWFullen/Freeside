@@ -9,6 +9,7 @@ using Freeside.Infrastructure.Payouts.Signed;
 using Freeside.Infrastructure.Security;
 using Freeside.Infrastructure.Uploads;
 using Freeside.Web.Accounts;
+using Freeside.Web.Catalog;
 using Freeside.Web.Checkout;
 using Freeside.Web.Library;
 using Freeside.Web.Payments;
@@ -62,6 +63,7 @@ app.MapFakeArtifacts();
 app.MapBuildManifests();
 app.MapFakeQuarantine();
 app.MapPayoutTransparency();
+app.MapStorefrontThemes();
 app.MapRazorPages();
 
 app.Run();

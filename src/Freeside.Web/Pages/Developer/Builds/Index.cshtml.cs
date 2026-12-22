@@ -1,0 +1,101 @@
+using Freeside.Core.Catalog;
+using Freeside.Core.Uploads;
+using Freeside.Infrastructure;
+using Freeside.Infrastructure.Accounts;
+using Freeside.Infrastructure.Uploads;
+using Freeside.Web.Accounts;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace Freeside.Web.Pages.Developer.Builds;
+
+/// <summary>
+/// Build uploads (#104): the page's script sends the file in blocks straight to quarantine with a
+/// write-only grant, and can resume an interrupted upload by asking which blocks arrived. The JSON
+/// handlers need the antiforgery token in the <c>RequestVerificationToken</c> header.
+/// </summary>
+[Authorize]
+[EnableRateLimiting(AuthenticationSetup.RateLimitPolicy)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class IndexModel(UserManager<FreesideUser> users, FreesideDbContext db, BuildUploads uploads, IOptions<UploadOptions> options) : PageModel
+{
+    public IReadOnlyList<(Guid Id, string Name)> Titles { get; private set; } = [];
+
+    public IReadOnlyList<BuildUpload> Recent { get; private set; } = [];
+
+    public bool Enabled => uploads.Enabled;
+
+    public async Task<IActionResult> OnGetAsync()
+    {
+        if (await DeveloperIdAsync() is not { } developerId)
+        {
+            return NotFound();
+        }
+
+        var origin = options.Value.QuarantineOrigin;
+        Response.Headers.ContentSecurityPolicy = Security.SecurityHeaders.ContentSecurityPolicyAllowingConnectTo(origin);
+        Titles = [.. (await db.Titles.AsNoTracking().Where(t => t.DeveloperId == developerId).OrderBy(t => t.Name)
+            .Select(t => new { t.Id, t.Name }).ToListAsync(HttpContext.RequestAborted)).Select(t => (t.Id, t.Name))];
+        Recent = await db.BuildUploads.AsNoTracking().Where(u => u.DeveloperId == developerId)
+            .OrderByDescending(u => u.CreatedAt).Take(20).ToListAsync(HttpContext.RequestAborted);
+        return Page();
+    }
+
+    public Task<IActionResult> OnPostStartAsync([FromBody] StartRequest? request) =>
+        JsonAsync(account =>
+            request is null || !Enum.TryParse<BuildOs>(request.Os, ignoreCase: false, out var os) || !Enum.IsDefined(os)
+                ? throw new UploadRefusedException("Choose a title, an operating system, a version and a file.")
+                : uploads.StartAsync(account, request.TitleId, os, request.Version ?? "", request.FileName ?? "", request.Size, HttpContext.RequestAborted));
+
+    public Task<IActionResult> OnGetStatusAsync(Guid id) =>
+        JsonAsync(account => uploads.StatusAsync(account, id, HttpContext.RequestAborted));
+
+    public Task<IActionResult> OnPostCompleteAsync(Guid id) =>
+        JsonAsync(account => uploads.CompleteAsync(account, id, HttpContext.RequestAborted));
+
+    private async Task<IActionResult> JsonAsync(Func<Guid, Task<UploadStatus>> action)
+    {
+        if (users.GetUserId(User) is not { } id || !Guid.TryParse(id, out var account))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            var status = await action(account);
+            return new JsonResult(new
+            {
+                id = status.Id,
+                state = status.State.ToString(),
+                rejectReason = status.RejectReason,
+                size = status.Size,
+                blockSize = status.BlockSize,
+                blockCount = status.BlockCount,
+                uploadedBlocks = status.UploadedBlocks,
+                url = status.Target?.BlobUrl.ToString(),
+                expiresAt = status.Target?.ExpiresAt,
+            });
+        }
+        catch (UploadRefusedException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    private async Task<Guid?> DeveloperIdAsync()
+    {
+        if (users.GetUserId(User) is not { } id || !Guid.TryParse(id, out var account))
+        {
+            return null;
+        }
+
+        return await db.Developers.AsNoTracking().Where(d => d.AccountId == account).Select(d => (Guid?)d.Id).SingleOrDefaultAsync(HttpContext.RequestAborted);
+    }
+
+    public sealed record StartRequest(Guid TitleId, string? Os, string? Version, string? FileName, long Size);
+}

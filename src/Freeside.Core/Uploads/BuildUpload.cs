@@ -1,0 +1,158 @@
+using Freeside.Core.Catalog;
+
+namespace Freeside.Core.Uploads;
+
+/// <summary>Where a build upload is in the pipeline (#104 to #108; project.md §8).</summary>
+public enum UploadState
+{
+    /// <summary>Created; the developer is uploading blocks to quarantine.</summary>
+    Pending = 1,
+
+    /// <summary>All blocks committed in quarantine; waiting for checks.</summary>
+    Uploaded = 2,
+
+    /// <summary>Type and size passed; waiting for the malware scan.</summary>
+    Scanning = 3,
+
+    /// <summary>Scan clean and the manifest matches; waiting for promotion.</summary>
+    Verified = 4,
+
+    /// <summary>Copied to the delivery store at its content address. Final.</summary>
+    Promoted = 5,
+
+    /// <summary>Refused; <see cref="BuildUpload.RejectReason"/> says why. Final.</summary>
+    Rejected = 6,
+}
+
+/// <summary>
+/// One installer file on its way from the developer to buyers (#104; project.md §8). It starts in
+/// the quarantine store, which buyers can never read, and becomes a <see cref="Build"/> only once
+/// promoted. States only move forward; a rejection is final.
+/// </summary>
+public sealed class BuildUpload
+{
+    public const int MaxReasonLength = 500;
+
+    private BuildUpload()
+    {
+        Version = "";
+        FileName = "";
+        BlobName = "";
+    }
+
+    public BuildUpload(Guid id, Guid developerId, Guid titleId, BuildOs os, string version, string fileName, long declaredSize, DateTimeOffset now)
+    {
+        if (id == Guid.Empty || developerId == Guid.Empty || titleId == Guid.Empty)
+        {
+            throw new ArgumentException("An upload needs an ID, a developer and a title.");
+        }
+
+        if (declaredSize <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(declaredSize), declaredSize, "A build can't be empty.");
+        }
+
+        // The same rules as the build it becomes.
+        _ = new Build(Guid.NewGuid(), titleId, os, version, new string('0', 64), declaredSize, fileName, now);
+        Id = id;
+        DeveloperId = developerId;
+        TitleId = titleId;
+        Os = os;
+        Version = version;
+        FileName = fileName;
+        DeclaredSize = declaredSize;
+        BlobName = BlobNameFor(id);
+        State = UploadState.Pending;
+        CreatedAt = now;
+        UpdatedAt = now;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid DeveloperId { get; private set; }
+
+    public Guid TitleId { get; private set; }
+
+    public BuildOs Os { get; private set; }
+
+    public string Version { get; private set; }
+
+    public string FileName { get; private set; }
+
+    /// <summary>The size the developer said, checked against the committed blob.</summary>
+    public long DeclaredSize { get; private set; }
+
+    /// <summary>The quarantine blob: <c>uploads/{id}</c>. Never a content address: nothing here is trusted yet.</summary>
+    public string BlobName { get; private set; }
+
+    public UploadState State { get; private set; }
+
+    /// <summary>The SHA-256 of the committed bytes, computed server-side; null until then.</summary>
+    public string? Sha256 { get; private set; }
+
+    /// <summary>The detected file type (#105), null until checked.</summary>
+    public string? FileKind { get; private set; }
+
+    /// <summary>Why it was rejected, safe to show the developer.</summary>
+    public string? RejectReason { get; private set; }
+
+    /// <summary>The build it became, once promoted.</summary>
+    public Guid? BuildId { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    public bool IsFinal => State is UploadState.Promoted or UploadState.Rejected;
+
+    public static string BlobNameFor(Guid id) => $"uploads/{id:N}";
+
+    public void MarkUploaded(DateTimeOffset now) => Move(UploadState.Pending, UploadState.Uploaded, now);
+
+    /// <summary>Type and size passed (#105); the bytes hash to <paramref name="sha256"/>.</summary>
+    public void MarkChecked(string sha256, string fileKind, DateTimeOffset now)
+    {
+        if (!Build.IsSha256(sha256))
+        {
+            throw new ArgumentException("Lowercase hex SHA-256 expected.", nameof(sha256));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileKind);
+        Move(UploadState.Uploaded, UploadState.Scanning, now);
+        Sha256 = sha256;
+        FileKind = fileKind;
+    }
+
+    public void MarkVerified(DateTimeOffset now) => Move(UploadState.Scanning, UploadState.Verified, now);
+
+    public void MarkPromoted(Guid buildId, DateTimeOffset now)
+    {
+        Move(UploadState.Verified, UploadState.Promoted, now);
+        BuildId = buildId;
+    }
+
+    /// <summary>Rejects from any state that isn't final.</summary>
+    public void Reject(string reason, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        if (IsFinal)
+        {
+            throw new InvalidOperationException($"Upload {Id} is already {State}.");
+        }
+
+        State = UploadState.Rejected;
+        RejectReason = reason.Length <= MaxReasonLength ? reason : reason[..MaxReasonLength];
+        UpdatedAt = now;
+    }
+
+    private void Move(UploadState from, UploadState to, DateTimeOffset now)
+    {
+        if (State != from)
+        {
+            throw new InvalidOperationException($"Upload {Id} is {State}, not {from}; it can't become {to}.");
+        }
+
+        State = to;
+        UpdatedAt = now;
+    }
+}

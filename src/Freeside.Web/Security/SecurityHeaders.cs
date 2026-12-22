@@ -20,6 +20,12 @@ internal static class SecurityHeaders
             ? ContentSecurityPolicy
             : ContentSecurityPolicy.Replace("form-action 'self'", $"form-action 'self' {origin.GetLeftPart(UriPartial.Authority)}", StringComparison.Ordinal);
 
+    /// <summary>The policy for a page whose script may also send requests to <paramref name="origin"/>, such as build uploads to quarantine (#104).</summary>
+    public static string ContentSecurityPolicyAllowingConnectTo(Uri? origin) =>
+        origin is null
+            ? ContentSecurityPolicy
+            : ContentSecurityPolicy.Replace("connect-src 'self'", $"connect-src 'self' {origin.GetLeftPart(UriPartial.Authority)}", StringComparison.Ordinal);
+
     public static IServiceCollection AddFreesideSecurityHeaders(this IServiceCollection services) =>
         services.AddHsts(options =>
         {

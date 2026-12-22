@@ -34,6 +34,8 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
 
     public DbSet<Build> Builds => Set<Build>();
 
+    public DbSet<Core.Uploads.BuildUpload> BuildUploads => Set<Core.Uploads.BuildUpload>();
+
     public DbSet<Order> Orders => Set<Order>();
 
     public DbSet<Fees.PlatformPayment> PlatformPayments => Set<Fees.PlatformPayment>();

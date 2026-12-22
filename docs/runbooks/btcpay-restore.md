@@ -9,6 +9,6 @@ The procedure and the twice-yearly drill are in [btcpay-start9-setup.md §6](btc
 3. **Rescan** every store's wallet (Wallet → Settings → Rescan). Raise the gap limit first, above the longest run of expired invoices, or paid invoices look unpaid ([wallet-restore.md](wallet-restore.md)).
 4. **Reconnect:** if the onion address changed, set the new `btcpay-base-url` in Key Vault (secret procedure in [azure-first-deploy.md §8](azure-first-deploy.md#8-app-secret-values)). Run the worker's `check-btcpay` command: it checks the network, the store and the keys without printing them.
 5. **Re-enable:** clear `DISABLED_RAILS_<ENV>` and apply. Reconciliation then re-fetches every open on-chain invoice; anything paid during the outage settles normally.
-6. **Record** the time taken in the drill log (#124).
+6. **Record** the time taken in the drill log ([restore-drills.md](restore-drills.md)).
 
 **Exercised:** pending. The first drill is #124.

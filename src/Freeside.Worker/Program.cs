@@ -32,6 +32,21 @@ if (args.Length > 0 && args[0] == DatabaseMigrator.CommandName)
     return await migrateHost.Services.GetRequiredService<DatabaseMigrator>().RunAsync(Console.Out, CancellationToken.None).ConfigureAwait(false);
 }
 
+// `check-restore`: the database restore drill's check (#124), run as the migrate job against the
+// live database and a restored copy. Exits 0 only if they match at the restore point.
+if (args.Length > 0 && args[0] == RestoreCheck.CommandName)
+{
+    var restore = Host.CreateApplicationBuilder(args[1..]);
+    restore.Logging.AddFreesideLogging();
+    restore.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
+    restore.Services.AddBitcoinNetwork();
+    restore.Services.AddFreesideDatabase();
+    restore.Services.AddOptions<RestoreCheckOptions>().BindConfiguration(RestoreCheckOptions.SectionName);
+    restore.Services.AddSingleton<RestoreCheck>();
+    using var restoreHost = restore.Build();
+    return await restoreHost.Services.GetRequiredService<RestoreCheck>().RunAsync(Console.Out, CancellationToken.None).ConfigureAwait(false);
+}
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.AddFreesideLogging();
 WorkerServices.Configure(builder.Services, builder.Configuration);

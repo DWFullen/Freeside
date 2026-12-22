@@ -54,7 +54,7 @@ Developer stores are created by the worker through the provisioning key, each wi
 
 ## 6. Backups and restore drill
 
-1. **StartOS → System → Backups:** schedule an encrypted backup of BTCPay Server (includes its Postgres and NBXplorer data) to a drive or network share that is **not** the node. Weekly at least, and after any store change.
+1. **StartOS → System → Backups:** schedule an encrypted backup of BTCPay Server (its Postgres, with stores and invoices; whether NBXplorer's state is included isn't documented, so the drill always rescans) to a drive or network share that is **not** the node. Weekly at least, and after any store change.
 2. Keep the signing device's seed backup separate from the node backup. The node backup holds xpubs only, but they are confidential (invariant 8): encrypt it and store it like a secret.
 3. **Restore drill, every 6 months and after each StartOS major update:**
    1. Restore the latest backup on a spare machine or a fresh StartOS install, with the network unplugged from production.

@@ -128,6 +128,7 @@ public static class PaymentRailServiceCollectionExtensions
         services.TryAddScoped<Catalog.CatalogSearch>();
         services.TryAddScoped<Catalog.DeveloperDashboard>();
         services.TryAddScoped<Catalog.BuildRetention>();
+        Tax.TaxServiceCollectionExtensions.AddFreesideSalesTaxReport(services);
         services.TryAddScoped<Refunds.RefundRequests>();
         services.TryAddScoped<Refunds.RefundExecution>();
         services.TryAddScoped<Refunds.RefundSla>();

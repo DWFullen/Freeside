@@ -11,6 +11,7 @@ using Freeside.Infrastructure.Payouts.Signed;
 using Freeside.Infrastructure.Receipts;
 using Freeside.Infrastructure.Refunds;
 using Freeside.Infrastructure.Security;
+using Freeside.Infrastructure.Tax;
 using Freeside.Infrastructure.Uploads;
 
 namespace Freeside.Worker;
@@ -39,6 +40,7 @@ public static class WorkerServices
         services.AddFreesideCatalogMonitoring();
         services.AddFreesideRefundWorker();
         services.AddFreesideReceipts(configuration, worker: true);
+        services.AddFreesideSalesTaxReport(worker: true);
         services.AddHostedService<StartupLogger>();
         return services;
     }

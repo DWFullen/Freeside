@@ -33,6 +33,7 @@ public enum ReviewKind
     TitleSample = 8,
     TitleName = 9,
     Dmca = 10,
+    Standing = 11,
 }
 
 /// <summary>An operator's answer to an item. Which ones apply depends on the kind (<see cref="ReviewItem.Actions"/>).</summary>
@@ -178,6 +179,12 @@ public sealed partial class OperatorReviews(
             }
         }
 
+        foreach (var row in await OpenLedgerItemsAsync(DeveloperStanding.SubjectType, DeveloperStanding.Flagged, DeveloperStanding.Cleared, byState: true, cancellationToken).ConfigureAwait(false))
+        {
+            // Asks for a look only; sales carry on (#81). Close once the developer has been dealt with.
+            items.Add(new(ReviewKind.Standing, $"{row.SubjectId}:{row.NextState}", $"{Dev(Guid.Parse(row.SubjectId))} crossed a monitoring threshold", $"{row.NextState}: {row.Reason}", row.OccurredAt, [ReviewAction.Close]));
+        }
+
         foreach (var row in await OpenLedgerItemsAsync(PayoutConfigs.SubjectType, PayoutConfigs.ChangesLocked, PayoutConfigs.ChangesUnlocked, byState: false, cancellationToken).ConfigureAwait(false))
         {
             items.Add(new(ReviewKind.PayoutLock, row.SubjectId, $"Payout changes locked for {(Guid.TryParse(row.SubjectId, out var dev) ? Dev(dev) : row.SubjectId)}", row.Reason ?? "", row.OccurredAt, [ReviewAction.Unlock]));
@@ -269,6 +276,10 @@ public sealed partial class OperatorReviews(
             case ReviewKind.SalesPause:
                 var split = key.IndexOf(':', StringComparison.Ordinal);
                 await services.GetRequiredService<SalesPauses>().EndAsync(Guid.Parse(key[..split]), key[(split + 1)..], reason, operatorId, $"review-{Guid.NewGuid():N}", cancellationToken).ConfigureAwait(false);
+                break;
+            case ReviewKind.Standing:
+                var at = key.IndexOf(':', StringComparison.Ordinal);
+                await services.GetRequiredService<DeveloperStanding>().ClearAsync(Guid.Parse(key[..at]), key[(at + 1)..], operatorId, reason, cancellationToken).ConfigureAwait(false);
                 break;
             case ReviewKind.PayoutLock:
                 var payouts = services.GetService<PayoutConfigs>() ?? throw new ReviewRefusedException("Signed payouts aren't configured here.");
@@ -428,9 +439,11 @@ public static class OperationsServiceCollectionExtensions
             .Validate(o => o.SampleInterval > TimeSpan.Zero, "Operators:SampleInterval must be positive.")
             .ValidateOnStart();
         services.TryAddScoped<OperatorReviews>();
+        services.TryAddScoped<DeveloperStanding>();
         if (worker)
         {
             services.AddHostedService<TitleSamplingService>();
+            services.AddHostedService<DeveloperStandingService>();
         }
 
         return services;

@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace Freeside.Web.Pages.Policies;
 
 /// <summary>
-/// The public policy pages (#129, #130): the content standards and the ownership and wind-down
-/// policy, rendered from the versioned Markdown in <c>docs/policies</c>, so the page is always the
-/// text in the repository. Changing either takes public notice plus an ADR (P10, §7).
+/// The public policy pages (#129, #130, #127): the content standards, the ownership and wind-down
+/// policy, and the privacy notice, rendered from the versioned Markdown in <c>docs/policies</c>, so the page is always the
+/// text in the repository. Changing the first two takes public notice plus an ADR (P10, §7).
 /// </summary>
 [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any)]
 public sealed class ShowModel : PageModel
@@ -17,6 +17,7 @@ public sealed class ShowModel : PageModel
     {
         ["content-standards"] = "Content standards",
         ["ownership"] = "What you own",
+        ["privacy"] = "Privacy",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, IHtmlContent> _pages = _titles.Keys.ToFrozenDictionary(k => k, Load, StringComparer.Ordinal);

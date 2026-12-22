@@ -12,6 +12,7 @@ public sealed class PolicyPageTests(AuthServices services)
     [Theory]
     [InlineData("ownership", "at least 90 days")]
     [InlineData("ownership", "permanent right to download it and keep the files")]
+    [InlineData("privacy", "There are no ads, trackers or analytics on any page")]
     [InlineData("content-standards", "What the store carries is set by law and by this document, and by nothing else")]
     public async Task Each_policy_page_shows_its_text(string slug, string text)
     {

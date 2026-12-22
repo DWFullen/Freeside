@@ -1,0 +1,59 @@
+@page "/account/delete"
+@model DeleteModel
+@{
+    ViewData["Title"] = "Delete your account";
+}
+<h1>Delete your account</h1>
+
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+
+@if (Model.Notice is not null)
+{
+  <p role="status" data-testid="link-sent">@Model.Notice</p>
+}
+
+@if (Model.Blocker == Freeside.Infrastructure.Accounts.DeletionBlocker.Developer)
+{
+  <p data-testid="blocked">This is a developer account. Developer accounts close through support, so buyers keep downloading what they bought.</p>
+}
+else if (Model.Blocker == Freeside.Infrastructure.Accounts.DeletionBlocker.OpenRefund)
+{
+  <p data-testid="blocked">A refund is still in progress. You can delete the account once it's finished or declined.</p>
+}
+else
+{
+  <p>Deleting removes your email address, your passkeys and every way to sign in. It can't be undone, and you won't be able to sign in to download your games again.</p>
+  <p><strong>First, <a href="/library?handler=Export">export your library</a>.</strong> The export has a signed receipt for each purchase, which proves what you own without an account. Your order records stay, with nothing that identifies you, because the law requires sales records.</p>
+  <p>Read the <a href="/policies/privacy">privacy notice</a> for what is kept and for how long.</p>
+
+  @if (Model.Confirmed)
+  {
+    <form method="post" asp-page-handler="Delete">
+      <input type="hidden" name="Token" value="@Model.Token">
+      <label>Type “@DeleteModel.Phrase” to confirm <input name="Confirm" autocomplete="off" data-testid="confirm-phrase"></label>
+      <button type="submit" data-testid="delete-account">Delete my account</button>
+    </form>
+  }
+  else if (Model.HasPasskey)
+  {
+    <form method="post" asp-page-handler="StepUp" data-passkey="get" data-options-url="@Url.Page("/Account/Delete", "StepUpOptions")">
+      <p>Confirm it's you with your passkey.</p>
+      <input type="hidden" name="CredentialJson">
+      <button type="submit">Confirm with my passkey</button>
+      <p data-passkey-error role="alert" hidden></p>
+    </form>
+  }
+  else if (Model.HasEmail)
+  {
+    <form method="post" asp-page-handler="SendLink">
+      <button type="submit" data-testid="send-link">Email me a link to confirm</button>
+    </form>
+  }
+}
+
+@section Scripts {
+  <script src="/js/passkeys.js"></script>
+}

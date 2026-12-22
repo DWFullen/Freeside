@@ -25,6 +25,9 @@ internal sealed class DeveloperConfiguration : IEntityTypeConfiguration<Develope
         entity.Property(d => d.Status).HasConversion<string>().HasMaxLength(16);
         entity.Ignore(d => d.CanSell);
         entity.HasIndex(d => d.Slug).IsUnique().HasDatabaseName("ux_developers_slug");
+        entity.Property<NpgsqlTypes.NpgsqlTsVector>(CatalogSearch.VectorProperty).HasColumnName("search_vector")
+            .HasComputedColumnSql("setweight(to_tsvector('english', display_name), 'B')", stored: true);
+        entity.HasIndex(CatalogSearch.VectorProperty).HasMethod("gin").HasDatabaseName("ix_developers_search_vector");
         entity.HasIndex(d => d.AccountId).HasDatabaseName("ix_developers_account_id");
         entity.HasOne<FreesideUser>().WithMany().HasForeignKey(d => d.AccountId).OnDelete(DeleteBehavior.Restrict);
     }
@@ -88,6 +91,14 @@ internal sealed class TitleConfiguration : IEntityTypeConfiguration<Title>
         entity.HasIndex(t => t.FirstListedAt).HasFilter("status = 'Listed'").HasDatabaseName("ix_titles_listed_first_listed_at");
         entity.HasIndex(t => t.LatestBuildAt).HasFilter("status = 'Listed'").HasDatabaseName("ix_titles_listed_latest_build_at");
         entity.HasIndex("_tags").HasMethod("gin").HasDatabaseName("ix_titles_tags");
+
+        // Full-text search (#72): weighted name > tags and summary > description, kept by Postgres.
+        entity.Property<NpgsqlTypes.NpgsqlTsVector>(CatalogSearch.VectorProperty).HasColumnName("search_vector")
+            .HasComputedColumnSql(
+                "setweight(to_tsvector('english', name), 'A') || setweight(to_tsvector('english', catalog_tags_text(tags)), 'B') || " +
+                "setweight(to_tsvector('english', coalesce(summary, '')), 'B') || setweight(to_tsvector('english', coalesce(description, '')), 'C')",
+                stored: true);
+        entity.HasIndex(CatalogSearch.VectorProperty).HasMethod("gin").HasDatabaseName("ix_titles_search_vector");
         entity.HasOne<Developer>().WithMany().HasForeignKey(t => t.DeveloperId).OnDelete(DeleteBehavior.Restrict);
     }
 }

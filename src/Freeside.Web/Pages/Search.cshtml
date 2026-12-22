@@ -1,0 +1,41 @@
+@page "/search"
+@model Freeside.Web.Pages.SearchModel
+@using Freeside.Infrastructure.Catalog
+@using Freeside.Web.Catalog
+@{
+    ViewData["Title"] = Model.Query is { } q ? $"Search: {q}" : "Search";
+}
+<h1>Search</h1>
+<form method="get" action="/search" role="search">
+  <label for="q">Games and developers</label>
+  <input id="q" name="q" type="search" value="@Model.Query" maxlength="@CatalogSearch.MaxQueryLength">
+  <button type="submit">Search</button>
+</form>
+
+@if (Model.Query is not null)
+{
+  @if (Model.Results.Items.Count == 0)
+  {
+    <p data-testid="no-results">Nothing matched.</p>
+  }
+  else
+  {
+    <partial name="_FeedList" model="Model.Results.Items" />
+  }
+
+  <nav aria-label="Pages">
+    @if (Model.Results.Page > 1)
+    {
+      <a rel="prev" href="@Model.Link(Model.Results.Page - 1)">Previous</a>
+    }
+    @if (Model.Results.HasNext)
+    {
+      <a rel="next" href="@Model.Link(Model.Results.Page + 1)">Next</a>
+    }
+  </nav>
+
+  @if (!Model.AgeAttested)
+  {
+    <p><small>Titles for adults are hidden. <a href="@AgeGate.GatePath(Model.Link(Model.Results.Page))">Confirm you're 18 or older</a> to see them.</small></p>
+  }
+}

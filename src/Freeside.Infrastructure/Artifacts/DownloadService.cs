@@ -88,6 +88,12 @@ public sealed partial class DownloadService(
 
         // Under the build's lock, so a developer can't withdraw it between this check and the
         // download being recorded (#103): a build anyone downloaded is kept for good.
+        var orderId = await db.Entitlements.AsNoTracking().Where(e => e.Id == entitlementId).Select(e => e.OrderId).SingleAsync(cancellationToken).ConfigureAwait(false);
+        var correlationId = orderId is { } id
+            ? await db.Orders.AsNoTracking().Where(o => o.Id == id).Select(o => o.CorrelationId).SingleAsync(cancellationToken).ConfigureAwait(false)
+            : "claim-" + entitlementId.ToString("N");
+        using var correlation = Observability.Correlation.Begin(logger, correlationId);
+
         var withdrawn = false;
         await unitOfWork.ExecuteAsync(
             async ct =>
@@ -96,7 +102,7 @@ public sealed partial class DownloadService(
                 withdrawn = (await Catalog.BuildRetention.WithdrawnAsync(db, [build.Id], ct).ConfigureAwait(false)).Count > 0;
                 if (!withdrawn)
                 {
-                    db.Downloads.Add(new DownloadRecord { EntitlementId = entitlementId, BuildId = build.Id, CreatedAt = now });
+                    db.Downloads.Add(new DownloadRecord { EntitlementId = entitlementId, BuildId = build.Id, CreatedAt = now, CorrelationId = correlationId });
                 }
             },
             cancellationToken).ConfigureAwait(false);
@@ -107,8 +113,12 @@ public sealed partial class DownloadService(
 
         var url = await store.GetDownloadUrlAsync(new ArtifactRef(build.ArtifactSha256, build.FileName), settings.UrlLifetime, cancellationToken).ConfigureAwait(false);
         Observability.PaymentMetrics.Download(build.SizeBytes);
+        LogIssued(logger, entitlementId, build.Id);
         return new(url, null);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Download URL issued for entitlement {EntitlementId}, build {BuildId}.")]
+    private static partial void LogIssued(ILogger logger, Guid entitlementId, Guid buildId);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Download refused: no artifact store is configured (Artifacts:Adapter).")]
     private static partial void LogNoStore(ILogger logger);

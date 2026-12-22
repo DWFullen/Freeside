@@ -1412,6 +1412,11 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("build_id");
 
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("correlation_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");

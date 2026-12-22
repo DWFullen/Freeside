@@ -120,7 +120,8 @@ Both hosts export OpenTelemetry metrics to Application Insights when `APPLICATIO
 
 - **Tags never carry** an invoice, store, order, address, amount or host.
 - **HttpClient metrics are not exported,** because their `server.address` tag would carry the BTCPay onion host. ASP.NET Core, Kestrel, rate-limiting and runtime meters are.
-- **Logs are not exported yet;** they wait for the redaction in #122.
+- **Logs** are JSON lines on the console, the only log provider (`AddFreesideLogging`). Container Apps ships them to Log Analytics, where they're kept 30 days (`infra/modules/platform/monitoring.tf`). Every message, state value, scope and exception goes through [`LogRedactor`](src/Freeside.Infrastructure/Observability/LogRedactor.cs) first (#122). It strips xpubs and descriptors, secrets, tokens and signed URLs, emails, IPs, onion hosts, npubs, addresses, txids and other 64-hex values, and Lightning invoices. Log builds by ID, not hash.
+- **One correlation ID per sale:** checkout mints `checkout-…` on the order. It rides in the BTCPay invoice metadata, back on the webhook into the inbox row, on every ledger entry for the invoice, order and entitlement, and on each download row. Logs carry it as the `CorrelationId` scope.
 
 ### Database and migrations
 

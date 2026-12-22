@@ -9,6 +9,7 @@ using Freeside.Infrastructure.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Freeside.Infrastructure.Tests.Messaging;
 
@@ -73,6 +74,30 @@ public sealed class QueueProcessorTests(PostgresFixture postgres)
 
         var item = Assert.Single(recorder.Items);
         Assert.Equal(("InvoiceSettled", rawBody, "corr-inbox"), (item.Type, item.Payload, item.CorrelationId));
+    }
+
+    [Fact]
+    public async Task A_handler_logs_inside_the_sale_correlation_scope_the_web_stored_with_the_message()
+    {
+        var source = Queues.UniqueKey("test.hosted-scope");
+        var scopes = new ScopeCapture();
+        var recorder = new Recorder();
+        using var host = BuildHost(services =>
+        {
+            services.AddLogging(logging => logging.AddProvider(scopes));
+            services.AddScoped<IInboxHandler>(provider => new LoggingInboxHandler(source, recorder, provider.GetRequiredService<ILogger<LoggingInboxHandler>>()));
+        });
+        await host.StartAsync(Ct);
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IInbox>().AcceptAsync(source, "d1", "InvoiceSettled", "{}", "checkout-corr-scope", Ct);
+        }
+
+        await Queues.WaitUntilAsync(() => Task.FromResult(!recorder.Items.IsEmpty), "the inbox handler runs");
+        await host.StopAsync(Ct);
+
+        Assert.Contains("checkout-corr-scope", scopes.CorrelationIdsOf("handled the message"));
     }
 
     [Fact]
@@ -217,6 +242,62 @@ public sealed class QueueProcessorTests(PostgresFixture postgres)
         {
             recorder.Items.Enqueue(message);
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class LoggingInboxHandler(string source, Recorder recorder, ILogger logger) : IInboxHandler
+    {
+        public string Source => source;
+
+        public Task HandleAsync(WorkItem message, CancellationToken cancellationToken)
+        {
+#pragma warning disable CA1848 // A test handler; LoggerMessage would add nothing here.
+            logger.LogInformation("handled the message");
+#pragma warning restore CA1848
+            recorder.Items.Enqueue(message);
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Records the correlation ID scope in force for each log message.</summary>
+    private sealed class ScopeCapture : ILoggerProvider, ISupportExternalScope
+    {
+        private readonly ConcurrentQueue<(string Message, string? CorrelationId)> _entries = new();
+        private IExternalScopeProvider _scopes = new LoggerExternalScopeProvider();
+
+        public IEnumerable<string?> CorrelationIdsOf(string message) =>
+            _entries.Where(e => e.Message == message).Select(e => e.CorrelationId);
+
+        public ILogger CreateLogger(string categoryName) => new Logger(this);
+
+        public void SetScopeProvider(IExternalScopeProvider scopeProvider) => _scopes = scopeProvider;
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(ScopeCapture owner) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => owner._scopes.Push(state);
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                string? correlationId = null;
+                owner._scopes.ForEachScope(
+                    (scope, _) =>
+                    {
+                        if (scope is IEnumerable<KeyValuePair<string, object?>> pairs
+                            && pairs.FirstOrDefault(p => p.Key == Infrastructure.Observability.Correlation.Key).Value is string id)
+                        {
+                            correlationId = id;
+                        }
+                    },
+                    (object?)null);
+                owner._entries.Enqueue((formatter(state, exception), correlationId));
+            }
         }
     }
 

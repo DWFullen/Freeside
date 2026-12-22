@@ -58,3 +58,20 @@ module "action_group" {
     }
   }
 }
+
+# App logs keep less than the workspace (#122). They are redacted, but are
+# still the place a buyer's activity could be pieced together from, so they
+# go after 30 days in every environment (AGENTS.md invariant 10). Metrics
+# and Azure diagnostics keep the workspace's retention (90 days in prod).
+locals {
+  app_log_retention_days = min(30, var.settings.log_retention_days)
+}
+
+resource "azurerm_log_analytics_workspace_table" "app_console_logs" {
+  for_each = toset(["ContainerAppConsoleLogs", "ContainerAppSystemLogs"])
+
+  workspace_id            = module.log_analytics.resource_id
+  name                    = each.key
+  retention_in_days       = local.app_log_retention_days
+  total_retention_in_days = local.app_log_retention_days
+}

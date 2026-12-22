@@ -109,7 +109,7 @@ internal abstract class QueueProcessor<THandler>(
             Observability.PaymentMetrics.QueueLag(queue.Name, claimed.WaitedMs);
         }
 
-        using var logScope = logger.BeginScope(new Dictionary<string, object?> { ["CorrelationId"] = item.CorrelationId, ["WorkItemId"] = item.Id });
+        using var logScope = logger.BeginScope(new Dictionary<string, object?> { [Observability.Correlation.Key] = item.CorrelationId, ["WorkItemId"] = item.Id });
         await using var scope = scopes.CreateAsyncScope();
         var handler = scope.ServiceProvider.GetServices<THandler>().First(h => KeyOf(h) == claimed.HandlerKey);
 

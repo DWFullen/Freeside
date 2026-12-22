@@ -1,5 +1,6 @@
 using Freeside.Core.Bitcoin;
 using Freeside.Infrastructure.Database;
+using Freeside.Infrastructure.Observability;
 using Freeside.Infrastructure.Payments;
 using Freeside.Infrastructure.Payments.Btcpay;
 using Freeside.Worker;
@@ -9,6 +10,7 @@ using Freeside.Worker;
 if (args.Length > 0 && args[0] == BtcpayConnectionCheck.CommandName)
 {
     var check = Host.CreateApplicationBuilder(args[1..]);
+    check.Logging.AddFreesideLogging();
     check.Services.AddBitcoinNetwork();
     check.Services.AddBtcpayConnectionCheck();
     using var checkHost = check.Build();
@@ -20,6 +22,7 @@ if (args.Length > 0 && args[0] == BtcpayConnectionCheck.CommandName)
 if (args.Length > 0 && args[0] == DatabaseMigrator.CommandName)
 {
     var migrate = Host.CreateApplicationBuilder(args[1..]);
+    migrate.Logging.AddFreesideLogging();
     migrate.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
     migrate.Services.AddBitcoinNetwork();
     migrate.Services.AddFreesideDatabase();
@@ -30,6 +33,7 @@ if (args.Length > 0 && args[0] == DatabaseMigrator.CommandName)
 }
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.Logging.AddFreesideLogging();
 WorkerServices.Configure(builder.Services, builder.Configuration);
 builder.Build().Run();
 return 0;

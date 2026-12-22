@@ -20,6 +20,7 @@ using Freeside.Web.Payouts;
 using Freeside.Web.Security;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.AddFreesideLogging();
 
 builder.Services.AddBitcoinNetwork();
 builder.Services.AddFreesideTelemetry(builder.Configuration, "freeside-web");

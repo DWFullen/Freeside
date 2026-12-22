@@ -81,6 +81,7 @@ public sealed partial class DownloadService(
         if ((recent.FirstOrDefault(r => r.Key == entitlementId)?.Count ?? 0) >= settings.DownloadsPerHour)
         {
             LogRateLimited(logger, entitlementId);
+            Observability.RateLimitMetrics.Rejected("downloads-per-entitlement");
             return new(null, DownloadRefusal.RateLimited);
         }
 

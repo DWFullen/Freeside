@@ -31,6 +31,7 @@ builder.Services.AddFreesidePaymentRails();
 builder.Services.AddFreesideCheckout(builder.Configuration);
 builder.Services.AddFreesideArtifacts(builder.Configuration);
 builder.Services.AddFreesideCatalogWeb();
+builder.Services.AddFreesideRateLimits(builder.Configuration);
 builder.Services.AddFreesideUploads(builder.Configuration);
 builder.Services.AddFreesideSignedPayouts(builder.Configuration);
 builder.Services.AddFreesideOnboarding();

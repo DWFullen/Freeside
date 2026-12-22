@@ -1,0 +1,287 @@
+name: Images
+
+# Container images for web, worker and the Tor sidecar (#40, AGENTS.md §7.4).
+# Every run builds the three images, smoke-tests them, writes a CycloneDX SBOM
+# per image and scans them. On main (and the weekly rebuild that picks up Tor
+# and base image security fixes), the same image bytes are pushed to each
+# environment's registry whose variables are set, with signed build provenance
+# and SBOM attestations. Pushing is not deploying: an image runs only after the
+# operator puts its digest in APP_IMAGES_<ENV> and approves the Terraform apply
+# (invariant 14). Nothing here touches app secrets.
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "tools/images/**"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - "global.json"
+      - "nuget.config"
+      - ".github/workflows/images.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "tools/images/**"
+      - "Directory.Build.props"
+      - "Directory.Packages.props"
+      - "global.json"
+      - "nuget.config"
+      - ".github/workflows/images.yml"
+  schedule:
+    - cron: "17 9 * * 1" # Mondays 09:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build web
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: web
+          tags: freeside-web:ci
+          load: true
+          provenance: false
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build worker
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: worker
+          tags: freeside-worker:ci
+          load: true
+          provenance: false
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build tor
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: tools/images/tor
+          tags: freeside-tor:ci
+          load: true
+          provenance: false
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Smoke test
+        run: tools/images/smoke-test.sh freeside-web:ci freeside-worker:ci freeside-tor:ci
+
+      - name: SBOM (web)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: freeside-web:ci
+          format: cyclonedx-json
+          output-file: sbom-web.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: SBOM (worker)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: freeside-worker:ci
+          format: cyclonedx-json
+          output-file: sbom-worker.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: SBOM (tor)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: freeside-tor:ci
+          format: cyclonedx-json
+          output-file: sbom-tor.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      # Fails on a high or critical vulnerability that has a fix available.
+      - name: Scan web
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: freeside-web:ci
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+
+      - name: Scan worker
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: freeside-worker:ci
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+
+      - name: Scan tor
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: freeside-tor:ci
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+
+      - name: Save images
+        if: github.event_name != 'pull_request'
+        run: docker save freeside-web:ci freeside-worker:ci freeside-tor:ci | gzip -1 > images.tar.gz
+
+      - name: Upload images and SBOMs
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images
+          path: |
+            images.tar.gz
+            sbom-*.cdx.json
+          retention-days: 3
+
+  # One job per environment, skipped until its variables exist. Each pushes
+  # the bytes built above, so every registry gets the same digests.
+  push:
+    name: push (${{ matrix.environment }})
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [dev, uat, prod]
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      # ACR_LOGIN_SERVER_<ENV> and AZURE_CLIENT_ID_<ENV>_PUSH (bootstrap output).
+      REGISTRY: ${{ matrix.environment == 'dev' && vars.ACR_LOGIN_SERVER_DEV || matrix.environment == 'uat' && vars.ACR_LOGIN_SERVER_UAT || vars.ACR_LOGIN_SERVER_PROD }}
+      CLIENT_ID: ${{ matrix.environment == 'dev' && vars.AZURE_CLIENT_ID_DEV_PUSH || matrix.environment == 'uat' && vars.AZURE_CLIENT_ID_UAT_PUSH || vars.AZURE_CLIENT_ID_PROD_PUSH }}
+    steps:
+      - name: Check configuration
+        id: config
+        run: |
+          if [ -n "$REGISTRY" ] && [ -n "$CLIENT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Registry or push identity not configured for ${{ matrix.environment }}; nothing pushed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Download images and SBOMs
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+
+      - name: Azure sign-in (OIDC)
+        if: steps.config.outputs.ready == 'true'
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ env.CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Push
+        id: push
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          gunzip -c images.tar.gz | docker load -q
+          az acr login --name "${REGISTRY%%.*}" --only-show-errors
+          for app in web worker tor; do
+            ref="$REGISTRY/freeside-$app:${GITHUB_SHA}"
+            docker tag "freeside-$app:ci" "$ref"
+            docker push -q "$ref" > /dev/null
+            digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" | grep "^$REGISTRY/freeside-$app@" | head -1 | cut -d@ -f2)
+            echo "$app=$digest" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Attest provenance (web)
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/freeside-web
+          subject-digest: ${{ steps.push.outputs.web }}
+          push-to-registry: true
+
+      - name: Attest provenance (worker)
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/freeside-worker
+          subject-digest: ${{ steps.push.outputs.worker }}
+          push-to-registry: true
+
+      - name: Attest provenance (tor)
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/freeside-tor
+          subject-digest: ${{ steps.push.outputs.tor }}
+          push-to-registry: true
+
+      - name: Attest SBOM (web)
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ env.REGISTRY }}/freeside-web
+          subject-digest: ${{ steps.push.outputs.web }}
+          sbom-path: sbom-web.cdx.json
+          push-to-registry: true
+
+      - name: Attest SBOM (worker)
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ env.REGISTRY }}/freeside-worker
+          subject-digest: ${{ steps.push.outputs.worker }}
+          sbom-path: sbom-worker.cdx.json
+          push-to-registry: true
+
+      - name: Attest SBOM (tor)
+        if: steps.config.outputs.ready == 'true'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-name: ${{ env.REGISTRY }}/freeside-tor
+          subject-digest: ${{ steps.push.outputs.tor }}
+          sbom-path: sbom-tor.cdx.json
+          push-to-registry: true
+
+      # The value to put in APP_IMAGES_<ENV> to deploy these images.
+      - name: Summary
+        if: steps.config.outputs.ready == 'true'
+        env:
+          WEB: ${{ steps.push.outputs.web }}
+          WORKER: ${{ steps.push.outputs.worker }}
+          TOR: ${{ steps.push.outputs.tor }}
+        run: |
+          {
+            echo "### APP_IMAGES_${{ matrix.environment }} for ${GITHUB_SHA::12}"
+            echo '```json'
+            printf '{"web":"%s","worker":"%s","tor":"%s"}\n' \
+              "$REGISTRY/freeside-web@$WEB" "$REGISTRY/freeside-worker@$WORKER" "$REGISTRY/freeside-tor@$TOR"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

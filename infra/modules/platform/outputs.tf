@@ -105,3 +105,8 @@ output "app_identity_principal_names" {
   description = "Names of the app identities, used as their Entra principals in Postgres."
   value       = { for k, v in module.app_identity : k => "id-${local.name}-${k}" }
 }
+
+output "migrate_job_name" {
+  description = "The migrate job's name (az containerapp job start), or null before the first image build."
+  value       = local.apps_enabled ? module.migrate_job["migrate"].container_app_job_name : null
+}

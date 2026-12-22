@@ -82,7 +82,7 @@ locals {
       AZURE_CLIENT_ID                         = module.app_identity[app].client_id
       Database__ManagedIdentityClientId       = module.app_identity[app].client_id
       DataProtection__ManagedIdentityClientId = module.app_identity[app].client_id
-      Database__ConnectionString              = "Host=${module.postgres.fqdn};Database=freeside;Username=id-${local.name}-${app};SSL Mode=VerifyFull"
+      Database__ConnectionString              = "Host=${module.postgres.fqdn};Database=freeside;Username=id-${local.name}-${app};SSL Mode=VerifyFull;GSS Encryption Mode=Disable"
     }
   }
 

@@ -30,8 +30,8 @@ the local state file.
 
 From the bootstrap outputs, as `infra/bootstrap/README.md` step 4 lists:
 `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` (secrets),
-`TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT`, `OPS_KEY_VAULT`, the six
-`AZURE_CLIENT_ID_<ENV>_<PLAN|APPLY>` variables, and `OPERATOR_ENTRA_GROUP_ID`.
+`TFSTATE_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT`, `OPS_KEY_VAULT`, the nine
+`AZURE_CLIENT_ID_<ENV>_<PLAN|APPLY|PUSH>` variables, and `OPERATOR_ENTRA_GROUP_ID`.
 
 Create the Environments `dev`, `uat` and `prod`, each limited to `main`, with
 required reviewers (yourself) on `uat` and `prod`.
@@ -93,10 +93,36 @@ The app Key Vault's firewall is closed. To set values:
 4. Add each name you set to `APP_SECRETS_READY_<ENV>` (a JSON list).
 5. Clear `OPERATOR_IP_RANGES`, remove your Secrets Officer role, and re-run the apply.
 
-## 9. Images (PR 10)
+## 9. Images and the migrate job (#40)
 
-The image build sets `APP_IMAGES_<ENV>`. Until then the environment has no
-apps and no Front Door origin.
+1. After the environment's first apply, set `ACR_LOGIN_SERVER_<ENV>` to its
+   `registry_login_server` output. The Images workflow on `main` (or Run
+   workflow in the Actions tab) then pushes web, worker and tor to that
+   registry with provenance and SBOM attestations. Pushing deploys nothing.
+2. Copy the `APP_IMAGES_<ENV>` JSON from the push job's summary into that
+   GitHub variable (`{"web":"...@sha256:...","worker":"...","tor":"..."}`),
+   then re-run the apply. The apps, the migrate job and the Front Door origin
+   are created only once all three digests are set.
+3. Start the migrate job and check it succeeded (it is idempotent):
+   ```sh
+   az containerapp job start -g rg-freeside-<env> -n <migrate_job_name output>
+   az containerapp job execution list -g rg-freeside-<env> -n <migrate_job_name output> -o table
+   ```
+   Its log lists the Entra principals it created, the role memberships and the
+   migrations applied. The web and worker replicas restart until the first run
+   has finished.
+4. To verify an image before deploying it:
+   `gh attestation verify oci://<registry>/freeside-web@sha256:<digest> -R DWFullen/Freeside`.
+
+Every later deploy is the same: new digests in `APP_IMAGES_<ENV>`, approve the
+apply, start the migrate job. Migrations must stay compatible with the running
+code for one release (add first, remove a release later), because the old
+revision serves traffic until the new one is ready.
+
+*Hypothesis to confirm on the first dev run:* the migrator, as a Postgres
+Entra administrator, can create roles and grant on the `freeside` database's
+`public` schema. If the job fails there, run `bootstrap-roles.sql` once as the
+operator group (also an administrator) and start the job again.
 
 ## 10. Operator account
 

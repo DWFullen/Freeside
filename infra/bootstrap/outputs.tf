@@ -16,6 +16,6 @@ output "ops_key_vault" {
 }
 
 output "identities" {
-  description = "Client IDs for the AZURE_CLIENT_ID_<ENV>_<PLAN|APPLY> variables."
+  description = "Client IDs for the AZURE_CLIENT_ID_<ENV>_<PLAN|APPLY|PUSH> variables."
   value       = { for k, v in module.identity : k => v.client_id }
 }

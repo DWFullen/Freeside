@@ -83,7 +83,7 @@ module "tfstate_rg" {
 }
 
 module "identity" {
-  for_each = { for pair in setproduct(tolist(local.environments), ["plan", "apply"]) : "${pair[0]}-${pair[1]}" => { env = pair[0], kind = pair[1] } }
+  for_each = { for pair in setproduct(tolist(local.environments), ["plan", "apply", "push"]) : "${pair[0]}-${pair[1]}" => { env = pair[0], kind = pair[1] } }
 
   source              = "Azure/avm-res-managedidentity-userassignedidentity/azurerm"
   version             = "0.6.0"
@@ -94,7 +94,10 @@ module "identity" {
   tags                = merge(local.tags, { env = each.value.env })
 
   # plan: pull requests (dev only) and main. apply: its GitHub Environment only (ADR 0012).
-  federated_identity_credentials = each.value.kind == "plan" ? merge(
+  # push: the images workflow on main only (#40); it can push images, never deploy them.
+  federated_identity_credentials = each.value.kind == "push" ? {
+    main = { name = "github-main", issuer = local.oidc.issuer, audience = local.oidc.audience, subject = "${local.repo}:ref:refs/heads/main" }
+    } : each.value.kind == "plan" ? merge(
     {
       main = { name = "github-main", issuer = local.oidc.issuer, audience = local.oidc.audience, subject = "${local.repo}:ref:refs/heads/main" }
     },
@@ -125,6 +128,12 @@ module "env_rg" {
     apply_contributor = {
       role_definition_id_or_name = "Contributor"
       principal_id               = module.identity["${each.key}-apply"].principal_id
+      principal_type             = "ServicePrincipal"
+    }
+    # The environment's one registry is in this group; AcrPush can't deploy.
+    push_acr = {
+      role_definition_id_or_name = "AcrPush"
+      principal_id               = module.identity["${each.key}-push"].principal_id
       principal_type             = "ServicePrincipal"
     }
     apply_rbac_admin = {

@@ -72,3 +72,21 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+
+  # Image base digests (#40): the Dockerfile at the root (the .NET SDK and
+  # chiseled runtime) and the Tor sidecar's Debian base. A .NET major stays
+  # with global.json, by hand.
+  - package-ecosystem: docker
+    directories:
+      - "/"
+      - "/tools/images/tor"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "dotnet/*"
+        update-types: [version-update:semver-major]
+      - dependency-name: "debian"
+        update-types: [version-update:semver-major]

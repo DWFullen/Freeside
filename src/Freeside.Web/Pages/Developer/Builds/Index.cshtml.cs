@@ -23,7 +23,7 @@ namespace Freeside.Web.Pages.Developer.Builds;
 [Authorize]
 [EnableRateLimiting(AuthenticationSetup.RateLimitPolicy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class IndexModel(UserManager<FreesideUser> users, FreesideDbContext db, BuildUploads uploads, IOptions<UploadOptions> options) : PageModel
+public sealed class IndexModel(UserManager<FreesideUser> users, FreesideDbContext db, BuildUploads uploads, Infrastructure.Catalog.BuildRetention retention, IOptions<UploadOptions> options) : PageModel
 {
     public IReadOnlyList<(Guid Id, string Name)> Titles { get; private set; } = [];
 
@@ -31,12 +31,45 @@ public sealed class IndexModel(UserManager<FreesideUser> users, FreesideDbContex
 
     public bool Enabled => uploads.Enabled;
 
+    public IReadOnlyList<Infrastructure.Catalog.PublishedBuild> Published { get; private set; } = [];
+
+    public string? Error { get; private set; }
+
+    /// <summary>Withdraws a build nobody downloaded that isn't current (#103). Undo within 30 days.</summary>
+    public Task<IActionResult> OnPostWithdrawAsync(Guid build) =>
+        RetentionAsync((developerId, account) => retention.WithdrawAsync(developerId, build, "account:" + account.ToString("D"), null, HttpContext.RequestAborted));
+
+    public Task<IActionResult> OnPostRestoreAsync(Guid build) =>
+        RetentionAsync((developerId, account) => retention.RestoreAsync(developerId, build, "account:" + account.ToString("D"), HttpContext.RequestAborted));
+
+    private async Task<IActionResult> RetentionAsync(Func<Guid, Guid, Task> action)
+    {
+        if (await DeveloperIdAsync() is not { } developerId || !Guid.TryParse(users.GetUserId(User), out var account))
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            await action(developerId, account);
+        }
+        catch (Infrastructure.Catalog.BuildRetentionRefusedException ex)
+        {
+            Error = ex.Message;
+            return await OnGetAsync();
+        }
+
+        return RedirectToPage();
+    }
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (await DeveloperIdAsync() is not { } developerId)
         {
             return NotFound();
         }
+
+        Published = await retention.ForDeveloperAsync(developerId, HttpContext.RequestAborted);
 
         var origin = options.Value.QuarantineOrigin;
         Response.Headers.ContentSecurityPolicy = Security.SecurityHeaders.ContentSecurityPolicyAllowingConnectTo(origin);

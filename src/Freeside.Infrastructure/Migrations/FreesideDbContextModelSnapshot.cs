@@ -1432,6 +1432,52 @@ namespace Freeside.Infrastructure.Migrations
                     b.ToTable("downloads", (string)null);
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Catalog.BuildRetentionRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("action");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("actor");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("BuildId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("build_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_build_retention");
+
+                    b.HasIndex("BuildId", "Id")
+                        .HasDatabaseName("ix_build_retention_build_id_id");
+
+                    b.ToTable("build_retention", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_build_retention_action", "action IN ('Withdrawn', 'Restored')");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Fees.FeeDebit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2781,6 +2827,16 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_downloads_entitlements_entitlement_id");
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Catalog.BuildRetentionRecord", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Build", null)
+                        .WithMany()
+                        .HasForeignKey("BuildId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_build_retention_builds_build_id");
                 });
 
             modelBuilder.Entity("Freeside.Infrastructure.Fees.FeeDebit", b =>

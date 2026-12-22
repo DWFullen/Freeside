@@ -32,6 +32,7 @@ public sealed record DownloadDecision(Uri? Url, DownloadRefusal? Refusal);
 /// </summary>
 public sealed partial class DownloadService(
     FreesideDbContext db,
+    Core.Persistence.IUnitOfWork unitOfWork,
     IServiceProvider services,
     IOptionsMonitor<ArtifactOptions> options,
     TimeProvider time,
@@ -85,8 +86,25 @@ public sealed partial class DownloadService(
             return new(null, DownloadRefusal.RateLimited);
         }
 
-        db.Downloads.Add(new DownloadRecord { EntitlementId = entitlementId, BuildId = build.Id, CreatedAt = now });
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        // Under the build's lock, so a developer can't withdraw it between this check and the
+        // download being recorded (#103): a build anyone downloaded is kept for good.
+        var withdrawn = false;
+        await unitOfWork.ExecuteAsync(
+            async ct =>
+            {
+                await Catalog.BuildRetention.LockAsync(db, build.Id, ct).ConfigureAwait(false);
+                withdrawn = (await Catalog.BuildRetention.WithdrawnAsync(db, [build.Id], ct).ConfigureAwait(false)).Count > 0;
+                if (!withdrawn)
+                {
+                    db.Downloads.Add(new DownloadRecord { EntitlementId = entitlementId, BuildId = build.Id, CreatedAt = now });
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+        if (withdrawn)
+        {
+            return new(null, DownloadRefusal.NotOwned);
+        }
+
         var url = await store.GetDownloadUrlAsync(new ArtifactRef(build.ArtifactSha256, build.FileName), settings.UrlLifetime, cancellationToken).ConfigureAwait(false);
         return new(url, null);
     }

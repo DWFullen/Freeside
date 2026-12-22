@@ -98,5 +98,55 @@ else
   }
 }
 
+<h2>Published builds</h2>
+<p>Every build stays available to its owners, older versions included. You can withdraw a build that isn't the current one for its operating system and that nobody has downloaded. You have 30 days to restore it, and a build anyone downloaded is kept for good.</p>
+@if (Model.Error is not null)
+{
+  <p role="alert" data-testid="retention-error">@Model.Error</p>
+}
+@if (Model.Published.Count == 0)
+{
+  <p>None yet.</p>
+}
+else
+{
+  <table data-testid="published">
+    <thead><tr><th>Title</th><th>OS</th><th>Version</th><th>File</th><th>Downloads</th><th></th></tr></thead>
+    <tbody>
+      @foreach (var build in Model.Published)
+      {
+        <tr data-testid="published-build" data-build-id="@build.Id">
+          <td>@build.Title</td>
+          <td>@build.Os</td>
+          <td>@build.Version@(build.Current ? " (current)" : "")</td>
+          <td>@build.FileName</td>
+          <td>@build.Downloads</td>
+          <td>
+            @if (build.WithdrawnAt is not null)
+            {
+              @if (build.RestorableUntil is { } until)
+              {
+                <form method="post" asp-page-handler="Restore" asp-route-build="@build.Id">
+                  <button type="submit" data-testid="restore">Restore (until @until.ToString("yyyy-MM-dd"))</button>
+                </form>
+              }
+              else
+              {
+                <span>Withdrawn</span>
+              }
+            }
+            else if (!build.Current && build.Downloads == 0)
+            {
+              <form method="post" asp-page-handler="Withdraw" asp-route-build="@build.Id">
+                <button type="submit" data-testid="withdraw">Withdraw</button>
+              </form>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
+
 <script src="~/js/upload.js" asp-append-version="true"></script>
 <script src="~/js/manifest.js" asp-append-version="true"></script>

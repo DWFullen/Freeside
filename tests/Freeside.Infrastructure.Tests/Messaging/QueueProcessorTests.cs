@@ -151,6 +151,46 @@ public sealed class QueueProcessorTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_Dead_job_retried_by_an_operator_runs_once_more_through_the_normal_claim_and_succeeds()
+    {
+        var type = Queues.UniqueKey("test.hosted-retry");
+        var recorder = new Recorder();
+        var handler = new JobHandler(type, recorder, fail: true);
+        using var host = BuildHost(
+            services =>
+            {
+                services.AddScoped<IJobHandler>(_ => handler);
+                services.AddScoped<QueueRetry>();
+            },
+            maxAttempts: 2);
+        await host.StartAsync(Ct);
+        var id = await Queues.ScheduleAsync(postgres, type, maxAttempts: 2);
+        await Queues.WaitUntilAsync(async () => (await Queues.RowAsync(postgres, QueueDefinition.Jobs, id)).Status == "Dead", "the job is Dead");
+
+        // The cause is fixed; the operator sends it through again (#248).
+        handler.Fail = false;
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var retry = scope.ServiceProvider.GetRequiredService<QueueRetry>();
+            Assert.Contains(await retry.DeadAsync(Ct), r => r.Queue == "jobs" && r.Id == id && r.Type == type && r.Attempts == 2);
+            await Assert.ThrowsAsync<QueueRetryRefusedException>(() => retry.RetryAsync("jobs", id, "operator:test", " ", Ct));
+            await Assert.ThrowsAsync<QueueRetryRefusedException>(() => retry.RetryAsync("nope", id, "operator:test", "x", Ct));
+            await retry.RetryAsync("jobs", id, "operator:test", "fixed the config", Ct);
+
+            // Only once: the row isn't Dead any more.
+            await Assert.ThrowsAsync<QueueRetryRefusedException>(() => retry.RetryAsync("jobs", id, "operator:test", "again", Ct));
+        }
+
+        await Queues.WaitUntilAsync(async () => (await Queues.RowAsync(postgres, QueueDefinition.Jobs, id)).Status == "Succeeded", "the retried job succeeds");
+        await host.StopAsync(Ct);
+
+        Assert.Equal([1, 1, 2], recorder.Items.Select(item => item.Attempt).Order());
+        Assert.Equal(1L, await Queues.ScalarAsync<long>(postgres,
+            "SELECT count(*) FROM ledger_entries WHERE entry_type = 'queue.retried' AND subject_id = @subject AND actor = 'operator:test' AND reason = 'fixed the config'",
+            ("subject", $"jobs:{id}")));
+    }
+
+    [Fact]
     public async Task Stopping_the_worker_releases_an_unfinished_job_without_counting_the_attempt()
     {
         var type = Queues.UniqueKey("test.hosted-stop");
@@ -212,12 +252,14 @@ public sealed class QueueProcessorTests(PostgresFixture postgres)
 
     private sealed class JobHandler(string jobType, Recorder recorder, bool fail = false) : IJobHandler
     {
+        public bool Fail { get; set; } = fail;
+
         public string JobType => jobType;
 
         public Task HandleAsync(WorkItem job, CancellationToken cancellationToken)
         {
             recorder.Items.Enqueue(job);
-            return fail
+            return Fail
                 ? throw new InvalidOperationException($"Handler failed on attempt {job.Attempt}.")
                 : Task.CompletedTask;
         }

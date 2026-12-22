@@ -152,7 +152,7 @@ Three Postgres tables hold the work the Worker does in the background. No messag
 
 - **Delivery is at least once.** A handler can run again after a crash or an expired lease, so every handler must be idempotent.
 - **Claims** use `FOR UPDATE SKIP LOCKED` and a lease (`WorkQueues:Lease`, 5 minutes). A handler must finish within it. A worker claims only the types it has handlers for.
-- **Failures** retry with exponential backoff and jitter, then go to `Dead` after `WorkQueues:MaxAttempts` (10) and are logged at Error for review.
+- **Failures** retry with exponential backoff and jitter, then go to `Dead` after `WorkQueues:MaxAttempts` (10) and are logged at Error for review. An operator can retry a Dead row from `/operator` within 90 days (#248).
 - **Settings** (`WorkQueues`, validated at startup): `PollInterval`, `BatchSize`, `Lease`, `MaxAttempts`, `BackoffBase`, `BackoffCap`, `Concurrency`.
 - **Retention** (#135). The worker calls `queue_cleanup(batch)` every hour, 1,000 rows a call, until a call changes nothing. The function runs as `freeside_queue_cleanup`, the only role with `DELETE` on these tables; the app can call it but can't delete. The schedule is fixed in the function, and `Pending` or `Running` rows are never touched:
 

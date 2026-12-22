@@ -147,4 +147,37 @@ else
     </tbody>
   </table>
 }
+
+<h2>Failed background work</h2>
+@if (Model.Dead.Count == 0)
+{
+  <p data-testid="no-dead">Nothing has run out of attempts in the last 90 days.</p>
+}
+else
+{
+  <p>These ran out of attempts. Fix the cause first (see <a href="https://github.com/DWFullen/Freeside/blob/main/docs/runbooks/missed-webhooks.md">the runbook</a>), then retry. A retry goes through the normal queue, so nothing runs twice at once; handlers are idempotent.</p>
+  <table data-testid="dead">
+    <thead><tr><th>Failed</th><th>Queue</th><th>Type</th><th>Attempts</th><th>Last error</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var row in Model.Dead)
+    {
+      <tr data-queue="@row.Queue" data-row-id="@row.Id">
+        <td>@row.DeadAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</td>
+        <td>@row.Queue</td>
+        <td>@row.Type</td>
+        <td>@row.Attempts</td>
+        <td>@row.Error</td>
+        <td>
+          <form method="post" asp-page-handler="Retry">
+            <input type="hidden" name="Queue" value="@row.Queue">
+            <input type="hidden" name="RowId" value="@row.Id">
+            <label>Reason <input name="Reason" required maxlength="500"></label>
+            <button type="submit">Retry</button>
+          </form>
+        </td>
+      </tr>
+    }
+    </tbody>
+  </table>
+}
 <script src="/js/passkeys.js"></script>

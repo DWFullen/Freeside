@@ -10,7 +10,7 @@
    - `too-large`, `malformed`, `no-invoice`: not from BTCPay, or a BTCPay change. Check the BTCPay version against the regtest pins.
 2. **Replay from BTCPay:** Store → Settings → Webhooks → the webhook → Recent deliveries → **Redeliver**. Replays are safe (dedupe plus re-fetch).
 3. **Strike / LUD-21:** no replay needed. Reconciliation polls Strike; `LnurlVerifyPoller` polls LUD-21.
-4. **A Dead inbox row** was tried 10 times. Its error is in `inbox_messages.last_error` and the worker log at Error. Fix the cause, then redeliver from BTCPay: a redelivery has a new delivery ID, so it isn't dropped as a duplicate. There's no tool to requeue a Dead row yet (#248).
+4. **A Dead inbox row** was tried 10 times. Its error is in `inbox_messages.last_error` and the worker log at Error. Fix the cause, then in `/operator` → **Failed background work**, confirm with your passkey and **Retry** it with a reason (#248). The row goes back through the normal queue with its attempts reset, so it never runs twice at once, and the retry is a ledger row with your name. The same works for Dead jobs and outbox emails. Rows older than 90 days can't be retried, because retention has cleared their payload; for a BTCPay webhook, redeliver from BTCPay instead (a redelivery has a new delivery ID, so it isn't dropped as a duplicate).
 5. **Confirm:** the order moves, `freeside.queue.lag` drops, and the daily drift report shows nothing new.
 
-**Exercised:** contract tests (`BtcpayWebhookEndpointTests` and `BtcpayWebhookTests`: bad signature, missing secret, replay, out of order) and `ReconciliationTests` (a dropped webhook is caught). On UAT: pending.
+**Exercised:** contract tests (`BtcpayWebhookEndpointTests` and `BtcpayWebhookTests`: bad signature, missing secret, replay, out of order) and `ReconciliationTests` (a dropped webhook is caught), and Dead-row retry in `QueueProcessorTests` and `OperatorConsoleTests`. On UAT: pending.

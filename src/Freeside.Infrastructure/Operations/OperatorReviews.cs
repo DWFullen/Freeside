@@ -441,6 +441,7 @@ public static class OperationsServiceCollectionExtensions
         services.TryAddScoped<OperatorReviews>();
         services.TryAddScoped<DeveloperStanding>();
         services.TryAddScoped<Takedowns>();
+        services.TryAddScoped<Messaging.QueueRetry>();
         if (worker)
         {
             services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Messaging.IOutboxHandler, TakedownEmailHandler>());

@@ -1,6 +1,41 @@
 @page
+@model Freeside.Web.Pages.IndexModel
+@using Freeside.Web.Catalog
 @{
     ViewData["Title"] = null;
 }
 <h1>Freeside</h1>
-<p>DRM-free games, paid in bitcoin. Not open yet.</p>
+<p>DRM-free games, paid in bitcoin. Yours to keep, offline, with no launcher.</p>
+
+<section>
+  <h2>New releases</h2>
+  @if (Model.NewReleases.Items.Count == 0)
+  {
+    <p>Nothing here yet.</p>
+  }
+  else
+  {
+    <partial name="_FeedList" model="Model.NewReleases.Items" />
+    @if (Model.NewReleases.HasNext)
+    {
+      <p><a href="/browse">More new releases</a></p>
+    }
+  }
+</section>
+
+@if (Model.Updated.Items.Count > 0)
+{
+  <section>
+    <h2>Recently updated</h2>
+    <partial name="_FeedList" model="Model.Updated.Items" />
+    @if (Model.Updated.HasNext)
+    {
+      <p><a href="/browse?sort=updated">More updated titles</a></p>
+    }
+  </section>
+}
+
+@if (!Model.AgeAttested)
+{
+  <p><small>Titles for adults are hidden. <a href="@AgeGate.GatePath("/")">Confirm you're 18 or older</a> to see them.</small></p>
+}

@@ -85,6 +85,14 @@ public sealed class TitleManagement(FreesideDbContext db, IUnitOfWork unitOfWork
             return null;
         }, cancellationToken);
 
+    /// <summary>Browse tags (#71), comma-separated.</summary>
+    public Task SetTagsAsync(Guid accountId, Guid titleId, string? tags, CancellationToken cancellationToken = default) =>
+        EditAsync(accountId, titleId, (title, now) =>
+        {
+            title.SetTags((tags ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), now);
+            return null;
+        }, cancellationToken);
+
     public Task SetPriceAsync(Guid accountId, Guid titleId, TitlePrice price, CancellationToken cancellationToken = default) =>
         EditAsync(accountId, titleId, (title, now) =>
         {

@@ -407,6 +407,7 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal((title, BuildOs.Windows, "1.0", upload.Sha256, 300L, "game.zip"), (build.TitleId, build.Os, build.Version, build.ArtifactSha256, build.SizeBytes, build.FileName));
         Assert.Equal(upload.ManifestJson, build.ManifestJson);
         Assert.Equal(BuildManifest.Sums(upload.Sha256!, "game.zip"), build.Sums);
+        Assert.Equal(build.CreatedAt, db.Titles.Single(t => t.Id == title).LatestBuildAt);
 
         var published = ArtifactPath(upload.Sha256!);
         Assert.Equal(content, await File.ReadAllBytesAsync(published, Ct));

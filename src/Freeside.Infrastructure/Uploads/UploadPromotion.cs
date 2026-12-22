@@ -100,6 +100,8 @@ public sealed partial class UploadPromotion(
             async ct =>
             {
                 db.Builds.Add(build);
+                var title = await db.Titles.SingleAsync(t => t.Id == upload.TitleId, ct).ConfigureAwait(false);
+                title.RecordBuild(build.CreatedAt);
                 upload.MarkPromoted(build.Id, time.GetUtcNow());
                 var how = result.Outcome == PublishOutcome.Published ? "published" : "reused the existing object";
                 await ledger.AppendAsync(uploads.Entry(upload, "build-upload.promoted", UploadState.Verified, $"{how} at {ArtifactRef.KeyFor(sha)} as build {build.Id:D}", "system"), ct).ConfigureAwait(false);

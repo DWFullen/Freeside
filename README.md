@@ -79,6 +79,12 @@ No passwords. An account is an internal ID with one or more ways to sign in (`pr
   - Every valid address gets the same response. A link to an address with no account creates the account when it's used.
   - Limits: `Auth:LoginLinks:PerEmailLimit` links per address per `PerEmailWindow` (3 per 15 minutes; past it, nothing is sent and nothing is said), and `Auth:RateLimit` sign-in POSTs per client IP (20 per 10 minutes, in memory per instance).
 - **Passkeys**: ASP.NET Core Identity's built-in WebAuthn, discoverable credentials with user verification. Added on `/account` after signing in; signing in with one needs no email. [`passkeys.js`](src/Freeside.Web/wwwroot/js/passkeys.js) only carries data between the server and the browser.
+- **Managing sign-in** (#82, `/account`):
+  - Add or replace an email through a confirmation link. The link works only for the account that asked, signed in, and an address another account uses is refused.
+  - Remove the email once a passkey exists. Developers keep theirs, because their notices go there.
+  - Remove a passkey while another way in remains.
+  - An account with a single authenticator sees a prompt on every page to add a second.
+  - Passkey sign-ins and every change are emailed to the account's address (`AccountNotices`): what happened and when, with no IP or device.
 - **Settings** (validated at startup, no fallbacks):
   - `Auth:PublicOrigin`: the site's origin. Links are built from it, never from the request's Host header, and it's the only origin passkeys accept.
   - `Auth:Passkeys:ServerDomain`: the WebAuthn RP ID. It can never change without orphaning every passkey, like the Lightning Login host ([#7](https://github.com/DWFullen/Freeside/issues/7)).

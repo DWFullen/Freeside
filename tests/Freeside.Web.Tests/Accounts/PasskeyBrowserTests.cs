@@ -71,6 +71,12 @@ public sealed class PasskeyBrowserTests(AuthServices services)
         await page.ClickAsync("text=Sign in with a passkey");
         await page.WaitForURLAsync($"{origin}/account");
         Assert.Equal(email, await page.TextContentAsync("[data-testid=email]"));
+
+        // The email hears about both (#82; project.md §3.3), and the prompt for a second way in is gone.
+        await services.WaitForSubjectAsync(email, "A passkey was added to your Freeside account", Ct);
+        var notice = await services.WaitForSubjectAsync(email, "New sign-in to your Freeside account", Ct);
+        Assert.Contains("signed in to with a passkey", notice, StringComparison.Ordinal);
+        Assert.Equal(0, await page.Locator("[data-testid=add-second]").CountAsync());
     }
 
     private static int FreePort()

@@ -22,6 +22,8 @@ internal static class AuthenticationSetup
         // Only the two cookies we use: the session, and the short-lived one that carries a passkey
         // ceremony's challenge between its two requests. __Host- cookies are Secure, host-only, Path=/.
         services.TryAddSingleton<PasskeyStepUp>();
+        services.AddHttpContextAccessor();
+        services.TryAddScoped<AuthenticatorPrompt>();
         var authentication = services.AddAuthentication(IdentityConstants.ApplicationScheme);
         authentication.AddApplicationCookie().Configure(options =>
         {

@@ -1,3 +1,4 @@
+@inject Freeside.Web.Accounts.AuthenticatorPrompt AuthenticatorPrompt
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -24,6 +25,10 @@
       }
     </nav>
   </header>
+  @if (await AuthenticatorPrompt.ShowAsync() && Context.Request.Path != "/account")
+  {
+    <p role="note" data-testid="second-authenticator-prompt"><a href="/account">Add a second way to sign in</a>, so losing one doesn't lock you out of your library.</p>
+  }
   <main>
     @RenderBody()
   </main>

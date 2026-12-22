@@ -10,7 +10,28 @@
   <p role="alert">@Model.Error</p>
 }
 
+@if (Model.Notice is not null)
+{
+  <p role="status">@Model.Notice</p>
+}
+
+@if (Model.SingleAuthenticator)
+{
+  <p role="note" data-testid="add-second">You have one way to sign in. Set up @(Model.Email is null ? "an email" : "a passkey") as well, so losing one doesn't lock you out.@(Model.Email is null ? " Without an email there's no way to recover the account; your exported receipts are your proof of purchase." : "")</p>
+}
+
+<h2>Email</h2>
 <p>Email: <span data-testid="email">@(Model.Email ?? "none")</span></p>
+@if (Model.CanRemoveEmail)
+{
+  <form method="post" asp-page-handler="RemoveEmail">
+    <button type="submit">Remove email</button>
+  </form>
+}
+<form method="post" asp-page-handler="AddEmail">
+  <label>@(Model.Email is null ? "Add an email" : "Use a different email") <input type="email" name="NewEmail" autocomplete="email" required maxlength="254"></label>
+  <button type="submit">Send a confirmation link</button>
+</form>
 
 <h2>Passkeys</h2>
 @if (Model.Passkeys.Count == 0)

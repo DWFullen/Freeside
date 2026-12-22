@@ -34,6 +34,7 @@ public static class AccountServiceCollectionExtensions
             })
             .AddEntityFrameworkStores<FreesideDbContext>()
             .AddSignInManager();
+        services.Replace(ServiceDescriptor.Scoped<IUserValidator<FreesideUser>, FreesideUserValidator>());
 
         services.AddOptions<IdentityPasskeyOptions>().Configure<IOptions<AuthOptions>>((passkeys, auth) =>
         {
@@ -52,6 +53,7 @@ public static class AccountServiceCollectionExtensions
         });
 
         services.TryAddScoped<LoginLinkService>();
+        services.TryAddScoped<AccountNotices>();
         return services;
     }
 
@@ -69,6 +71,7 @@ public static class AccountServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>());
         services.TryAddSingleton<IEmailSender, SmtpEmailSender>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, LoginLinkEmailHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, AccountNoticeEmailHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, Payments.RailSwitchedEmailHandler>());
         return services;
     }

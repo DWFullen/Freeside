@@ -45,18 +45,29 @@ internal static class LoginLinkEmail
         }
     }
 
-    public static EmailMessage ToMessage(Content content) => new(
-        content.To,
-        "Your Freeside sign-in link",
-        $"""
-        Use this link to sign in to Freeside:
+    public static EmailMessage ToMessage(Content content) => content.AddsToAccount
+        ? new(
+            content.To,
+            "Confirm your email for Freeside",
+            $"""
+            Someone signed in to a Freeside account asked to add this address to it. If that was you, open this link while signed in to that account:
 
-        {content.Link}
+            {content.Link}
 
-        It works once, for {AuthOptions.LoginLinkLifetime.Ticks / TimeSpan.TicksPerMinute} minutes. If you didn't ask for it, you can ignore this email.
-        """);
+            It works once, for {AuthOptions.LoginLinkLifetime.Ticks / TimeSpan.TicksPerMinute} minutes. If it wasn't you, ignore this email: nothing changes unless the link is used.
+            """)
+        : new(
+            content.To,
+            "Your Freeside sign-in link",
+            $"""
+            Use this link to sign in to Freeside:
 
-    internal sealed record Content(string To, string Link);
+            {content.Link}
+
+            It works once, for {AuthOptions.LoginLinkLifetime.Ticks / TimeSpan.TicksPerMinute} minutes. If you didn't ask for it, you can ignore this email.
+            """);
+
+    internal sealed record Content(string To, string Link, bool AddsToAccount = false);
 
     private sealed record Envelope(string Sealed);
 }

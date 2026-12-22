@@ -9,7 +9,7 @@ namespace Freeside.Web.Pages.Account;
 
 /// <summary>Sign in with an email link or a passkey (project.md §3.3).</summary>
 [EnableRateLimiting(AuthenticationSetup.RateLimitPolicy)]
-public sealed class LoginModel(LoginLinkService links, SignInManager<FreesideUser> signIn) : PageModel
+public sealed class LoginModel(LoginLinkService links, SignInManager<FreesideUser> signIn, AccountNotices notices) : PageModel
 {
     [BindProperty]
     public string? Email { get; set; }
@@ -54,9 +54,15 @@ public sealed class LoginModel(LoginLinkService links, SignInManager<FreesideUse
         {
             try
             {
-                var result = await signIn.PasskeySignInAsync(CredentialJson);
-                if (result.Succeeded)
+                // What PasskeySignInAsync does, kept in the open so the account is known and its
+                // email hears about the sign-in (project.md §3.3, QRLJacking; #82).
+                var assertion = await signIn.PerformPasskeyAssertionAsync(CredentialJson);
+                if (assertion.Succeeded
+                    && (await signIn.UserManager.AddOrUpdatePasskeyAsync(assertion.User, assertion.Passkey)).Succeeded
+                    && await signIn.CanSignInAsync(assertion.User))
                 {
+                    await signIn.SignInAsync(assertion.User, isPersistent: false, authenticationMethod: "passkey");
+                    await notices.NotifyAsync(assertion.User.Email, AccountEvent.SignedInWithPasskey, HttpContext.RequestAborted);
                     return LocalRedirect("/account");
                 }
             }

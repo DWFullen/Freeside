@@ -9,12 +9,24 @@ namespace Freeside.Infrastructure.Tests.Accounts;
 
 /// <summary>Account deletion and the database part of the retention schedule (#127, privacy.md §3 and §4).</summary>
 [Collection(nameof(PostgresDatabase))]
-public sealed class AccountDeletionTests(PostgresFixture postgres)
+public sealed class AccountDeletionTests(PostgresFixture postgres) : IAsyncDisposable
 {
+    private readonly List<Guid> _refunds = [];
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly TestClock _clock = new(DateTimeOffset.UtcNow);
     private readonly IDataProtectionProvider _protection = new EphemeralDataProtectionProvider();
+
+    // The refund rows here have no order or developer behind them (inserted with foreign keys off),
+    // so they go before other tests' refund passes can see them.
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var id in _refunds)
+        {
+            await PostgresFixture.ExecuteAsync(postgres.SuperuserConnectionString, $"DELETE FROM refund_requests WHERE id = '{id}'");
+        }
+    }
 
     private AccountDeletion Deletion(FreesideDbContext db) =>
         new(db, new EfUnitOfWork(db), new EfLedgerWriter(db), _protection, _clock);
@@ -53,6 +65,7 @@ public sealed class AccountDeletionTests(PostgresFixture postgres)
     private async Task<Guid> RefundAsync(Guid accountId, string status, int ageDays)
     {
         var id = Guid.NewGuid();
+        _refunds.Add(id);
         var sent = status is "Sent" or "Completed" ? $"'{Guid.NewGuid():N}', 'OnchainTransaction', now()" : "NULL, NULL, NULL";
         await PostgresFixture.ExecuteAsync(postgres.SuperuserConnectionString, $"""
             SET session_replication_role = replica;

@@ -2,6 +2,7 @@ using Freeside.Core.Catalog;
 using Freeside.Core.Uploads;
 using Freeside.Infrastructure;
 using Freeside.Infrastructure.Accounts;
+using Freeside.Infrastructure.Payouts.Signed;
 using Freeside.Infrastructure.Uploads;
 using Freeside.Web.Accounts;
 using Microsoft.AspNetCore.Authorization;
@@ -57,6 +58,40 @@ public sealed class IndexModel(UserManager<FreesideUser> users, FreesideDbContex
 
     public Task<IActionResult> OnPostCompleteAsync(Guid id) =>
         JsonAsync(account => uploads.CompleteAsync(account, id, HttpContext.RequestAborted));
+
+    /// <summary>The unsigned manifest for the developer's Nostr signer (#107).</summary>
+    public async Task<IActionResult> OnGetManifestTemplateAsync(Guid id)
+    {
+        if (users.GetUserId(User) is not { } user || !Guid.TryParse(user, out var account))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            var template = await uploads.ManifestTemplateAsync(account, id, HttpContext.RequestAborted);
+            return new JsonResult(new { kind = template.Kind, created_at = template.CreatedAt, tags = template.Tags, content = template.Content });
+        }
+        catch (UploadRefusedException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>The signed manifest event, as JSON in the request body (#107).</summary>
+    public async Task<IActionResult> OnPostManifestAsync(Guid id)
+    {
+        var buffer = new char[NostrEvent.MaxJsonLength + 1];
+        using var reader = new StreamReader(Request.Body);
+        var length = await reader.ReadBlockAsync(buffer, HttpContext.RequestAborted);
+        if (length > NostrEvent.MaxJsonLength)
+        {
+            return BadRequest(new { error = "That event is too large." });
+        }
+
+        var json = new string(buffer, 0, length);
+        return await JsonAsync(account => uploads.SubmitManifestAsync(account, id, json, HttpContext.RequestAborted));
+    }
 
     private async Task<IActionResult> JsonAsync(Func<Guid, Task<UploadStatus>> action)
     {

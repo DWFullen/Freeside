@@ -356,6 +356,28 @@ public sealed partial class PayoutConfigs(
         return binding.Nip05 == payload.Nip05 && binding.PubKey == payload.PubKey ? null : "binding-mismatch";
     }
 
+    /// <summary>
+    /// The developer's registered Nostr key, if its NIP-05 pin serves it live right now (no stale
+    /// pin): what other things the developer signs, such as build manifests (#107), are checked
+    /// against. Null with a reason the developer can act on otherwise.
+    /// </summary>
+    public async Task<(string? PubKey, string? Refusal)> CurrentKeyAsync(Guid developerId, CancellationToken cancellationToken = default)
+    {
+        var binding = await ActiveBindingAsync(developerId, cancellationToken).ConfigureAwait(false);
+        if (binding is null)
+        {
+            return (null, Describe("no-binding"));
+        }
+
+        var pin = await pins.CheckAsync(Identifier(binding.Nip05), binding.PubKey, cancellationToken).ConfigureAwait(false);
+        return pin.Status == PinStatus.Match && !pin.Stale
+            ? (binding.PubKey, null)
+            : (null, $"{binding.Nip05} doesn't serve your registered key right now ({pin.Reason}). Check /.well-known/nostr.json on your site.");
+    }
+
+    /// <summary>The canonical host signed things name (D18).</summary>
+    public string? Host => options.CurrentValue.Host;
+
     private Task<PayoutBindingRecord?> ActiveBindingAsync(Guid developerId, CancellationToken cancellationToken) =>
         db.PayoutBindings.AsNoTracking()
             .Where(b => b.DeveloperId == developerId && b.ApprovedBy != null)

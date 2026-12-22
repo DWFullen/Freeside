@@ -17,6 +17,7 @@ internal sealed class BuildUploadConfiguration : IEntityTypeConfiguration<BuildU
             t.HasCheckConstraint("ck_build_uploads_rejected", "(state = 'Rejected') = (reject_reason IS NOT NULL)");
             t.HasCheckConstraint("ck_build_uploads_promoted", "(state = 'Promoted') = (build_id IS NOT NULL)");
             t.HasCheckConstraint("ck_build_uploads_violation", "NOT violation OR state = 'Rejected'");
+            t.HasCheckConstraint("ck_build_uploads_verified", "state NOT IN ('Verified', 'Promoted') OR (scan_clean_at IS NOT NULL AND manifest_json IS NOT NULL AND sha256 IS NOT NULL)");
         });
         entity.HasKey(u => u.Id);
         entity.Property(u => u.Id).ValueGeneratedNever();
@@ -28,6 +29,7 @@ internal sealed class BuildUploadConfiguration : IEntityTypeConfiguration<BuildU
         entity.Property(u => u.Sha256).HasMaxLength(64);
         entity.Property(u => u.FileKind).HasMaxLength(32);
         entity.Property(u => u.RejectReason).HasMaxLength(BuildUpload.MaxReasonLength);
+        entity.Property(u => u.ManifestJson).HasMaxLength(Payouts.Signed.NostrEvent.MaxJsonLength);
         entity.Ignore(u => u.IsFinal);
 
         // One live upload per title, OS and version; rejected ones don't block a retry.

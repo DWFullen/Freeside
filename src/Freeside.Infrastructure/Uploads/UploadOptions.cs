@@ -36,6 +36,9 @@ public sealed class UploadOptions
     /// <summary>How long after an upload is frozen to wait for a scan result before rejecting it (fail closed).</summary>
     public TimeSpan ScanTimeout { get; set; } = TimeSpan.FromHours(2);
 
+    /// <summary>How long after a clean scan to wait for the developer's signed manifest before rejecting (#107).</summary>
+    public TimeSpan ManifestTimeout { get; set; } = TimeSpan.FromDays(7);
+
     /// <summary>How often the worker moves uploads along.</summary>
     public TimeSpan PipelineEvery { get; set; } = TimeSpan.FromSeconds(30);
 
@@ -132,9 +135,9 @@ internal sealed class UploadOptionsValidator(IOptions<BitcoinOptions> bitcoin) :
             }
         }
 
-        if (options.ScanTimeout <= TimeSpan.Zero || options.PipelineEvery <= TimeSpan.Zero)
+        if (options.ScanTimeout <= TimeSpan.Zero || options.PipelineEvery <= TimeSpan.Zero || options.ManifestTimeout <= TimeSpan.Zero)
         {
-            failures.Add("Uploads:ScanTimeout and PipelineEvery must be positive.");
+            failures.Add("Uploads:ScanTimeout, ManifestTimeout and PipelineEvery must be positive.");
         }
 
         switch (options.Adapter)

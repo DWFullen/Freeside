@@ -91,6 +91,43 @@ public sealed class BuildUploadPageTests(AuthServices services)
         Assert.DoesNotContain("error", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_manifest_handlers_refuse_an_upload_that_isnt_hashed_and_oversized_events()
+    {
+        await using var factory = new AuthWebFactory(services, _settings);
+        using var client = factory.CreateClient();
+        var accountId = await SignedIn.AccountAsync(services, client);
+        var titleId = await SeedTitleAsync(await SignedIn.DeveloperAsync(services, accountId));
+        var token = await LoginLinkTests.AntiforgeryTokenAsync(client, new Uri(_page, UriKind.Relative));
+        var started = await CallAsync(client, token, HttpMethod.Post, "Start", null, new { titleId, os = "Linux", version = "1.0", fileName = "game.tar.gz", size = 10 });
+        var id = started.GetProperty("id").GetGuid();
+
+        var (templateStatus, templateBody) = await SendAsync(client, token, HttpMethod.Get, $"ManifestTemplate&id={id}", null);
+        Assert.Equal(HttpStatusCode.BadRequest, templateStatus);
+        Assert.Contains("isn't waiting for a signed manifest", templateBody, StringComparison.Ordinal);
+
+        var (bigStatus, bigBody) = await SendAsync(client, token, HttpMethod.Post, $"Manifest&id={id}", new string('x', 20_000));
+        Assert.Equal(HttpStatusCode.BadRequest, bigStatus);
+        Assert.Contains("too large", bigBody, StringComparison.Ordinal);
+
+        var (status, body) = await SendAsync(client, token, HttpMethod.Post, $"Manifest&id={id}", "{}");
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("isn't waiting for a signed manifest", body, StringComparison.Ordinal);
+    }
+
+    private static async Task<(HttpStatusCode Status, string Body)> SendAsync(HttpClient client, string token, HttpMethod method, string handler, string? body)
+    {
+        using var request = new HttpRequestMessage(method, new Uri($"{_page}?handler={handler}", UriKind.Relative));
+        request.Headers.Add("RequestVerificationToken", token);
+        if (body is not null)
+        {
+            request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        }
+
+        using var response = await client.SendAsync(request, Ct);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+    }
+
     private static async Task<JsonElement> CallAsync(HttpClient client, string token, HttpMethod method, string handler, Guid? id, object? body)
     {
         using var request = new HttpRequestMessage(method, new Uri($"{_page}?handler={handler}{(id is { } value ? $"&id={value}" : "")}", UriKind.Relative));

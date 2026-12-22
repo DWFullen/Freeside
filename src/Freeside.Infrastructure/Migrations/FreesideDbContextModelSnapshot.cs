@@ -878,6 +878,176 @@ namespace Freeside.Infrastructure.Migrations
                     b.ToTable("downloads", (string)null);
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Fees.FeeDebit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_minor");
+
+                    b.Property<DateTimeOffset>("AnnouncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("announced_at");
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateOnly>("DebitOn")
+                        .HasColumnType("date")
+                        .HasColumnName("debit_on");
+
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<Guid?>("FirstDebitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("first_debit_id");
+
+                    b.Property<DateTimeOffset?>("InitiatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("initiated_at");
+
+                    b.Property<long?>("InitiatedMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("initiated_minor");
+
+                    b.Property<Guid>("MandateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("mandate_id");
+
+                    b.Property<string>("ProviderDebitId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_debit_id");
+
+                    b.Property<string>("ReturnCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("return_code");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fee_debits");
+
+                    b.HasIndex("DeveloperId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_fee_debits_open")
+                        .HasFilter("state IN ('Announced', 'Initiated')");
+
+                    b.HasIndex("MandateId")
+                        .HasDatabaseName("ix_fee_debits_mandate_id");
+
+                    b.HasIndex("DeveloperId", "AnnouncedAt")
+                        .HasDatabaseName("ix_fee_debits_developer_id_announced_at");
+
+                    b.ToTable("fee_debits", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_fee_debits_amounts", "amount_minor > 0 AND (initiated_minor IS NULL OR (initiated_minor > 0 AND initiated_minor <= amount_minor))");
+
+                            t.HasCheckConstraint("ck_fee_debits_attempt", "attempt BETWEEN 1 AND 3 AND ((attempt = 1) = (first_debit_id IS NULL))");
+
+                            t.HasCheckConstraint("ck_fee_debits_state", "state IN ('Announced', 'Initiated', 'Settled', 'Returned', 'Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Fees.FeeMandate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AuthorizationSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("authorization_sha256")
+                        .IsFixedLength();
+
+                    b.Property<string>("AuthorizationVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("authorization_version");
+
+                    b.Property<DateTimeOffset>("AuthorizedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("authorized_at");
+
+                    b.Property<Guid>("AuthorizedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("authorized_by");
+
+                    b.Property<string>("DebitClass")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("debit_class");
+
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<string>("EndReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("end_reason");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("ProviderRef")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_ref");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fee_mandates");
+
+                    b.HasIndex("DeveloperId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_fee_mandates_active")
+                        .HasFilter("status = 'Active'");
+
+                    b.ToTable("fee_mandates", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_fee_mandates_class", "debit_class IN ('Ccd', 'Ppd', 'Web')");
+
+                            t.HasCheckConstraint("ck_fee_mandates_no_bank_numbers", "provider_ref !~ '[0-9]{9,}'");
+
+                            t.HasCheckConstraint("ck_fee_mandates_sha", "authorization_sha256 ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_fee_mandates_status", "status IN ('Active', 'Invalid', 'Revoked')");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Fees.PlatformPayment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1878,6 +2048,33 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_downloads_entitlements_entitlement_id");
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Fees.FeeDebit", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fee_debits_developers_developer_id");
+
+                    b.HasOne("Freeside.Infrastructure.Fees.FeeMandate", null)
+                        .WithMany()
+                        .HasForeignKey("MandateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fee_debits_fee_mandates_mandate_id");
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Fees.FeeMandate", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fee_mandates_developers_developer_id");
                 });
 
             modelBuilder.Entity("Freeside.Infrastructure.Fees.PlatformPayment", b =>

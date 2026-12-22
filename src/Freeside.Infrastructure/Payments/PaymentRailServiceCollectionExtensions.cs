@@ -113,7 +113,7 @@ public static class PaymentRailServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.TryAddScoped<Checkout.CheckoutService>();
-        services.TryAddScoped<Fees.FeeAccounts>();
+        Fees.FeeServiceCollectionExtensions.AddFreesideFeeAccounts(services);
         services.AddOptions<Fees.PlatformPaymentOptions>().BindConfiguration(Fees.PlatformPaymentOptions.SectionName);
         services.TryAddScoped<Fees.PlatformPayments>();
         services.TryAddScoped<Fees.TitleListing>();

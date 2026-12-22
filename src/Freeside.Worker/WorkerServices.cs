@@ -3,6 +3,7 @@ using Freeside.Core.Payments;
 using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Database;
 using Freeside.Infrastructure.Messaging;
+using Freeside.Infrastructure.Fees;
 using Freeside.Infrastructure.Payments;
 using Freeside.Infrastructure.Payouts.Signed;
 using Freeside.Infrastructure.Security;
@@ -27,6 +28,7 @@ public static class WorkerServices
         services.AddFreesideDataProtection(configuration);
         services.AddFreesideEmail();
         services.AddFreesideSignedPayouts(configuration, watch: true);
+        services.AddFreesideFeeAccounts(schedule: true);
         services.AddHostedService<StartupLogger>();
         return services;
     }

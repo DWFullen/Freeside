@@ -103,6 +103,25 @@ No passwords. An account is an internal ID with one or more ways to sign in (`pr
 
 `docker build --target web .`, `docker build --target worker .` and `docker build tools/images/tor` (the Tor client sidecar). `tools/images/smoke-test.sh <web> <worker> <tor>` runs the same checks as CI: non-root users, `migrate` against a throwaway Postgres, `/healthz` on regtest, and Tor's SOCKS listener on 127.0.0.1:9050 only.
 
+### Metrics and alerts
+
+Both hosts export OpenTelemetry metrics to Application Insights when `APPLICATIONINSIGHTS_CONNECTION_STRING` is set, signed in with the app's managed identity (`AZURE_CLIENT_ID`); locally nothing is exported. Payment metrics live in [`PaymentMetrics`](src/Freeside.Infrastructure/Observability/PaymentMetrics.cs) (#121, `AGENTS.md` §7.5):
+
+| Metric | Tags | Alert (`infra/modules/platform/alerts.tf`) |
+|---|---|---|
+| `freeside.invoices.created`, `freeside.invoices.state_changes` | rail, state | |
+| `freeside.payment.to_entitlement` (ms, from first seen to Paid) | rail | |
+| `freeside.webhooks.rejected` | source, reason | more than 5 in 15 min |
+| `freeside.queue.lag` (ms before the first attempt), `freeside.queue.dead` | queue | lag over 5 min; any Dead row |
+| `freeside.rail.breaker.open` (gauge), `freeside.rail.breaker.opened` | rail | any opening |
+| `freeside.btcpay.synchronized`, `.sync_height`, `.chain_height` (gauges) | | not synchronized for 30 min |
+| `freeside.downloads.started`, `freeside.downloads.bytes` (egress upper bound) | | |
+| `freeside.reconciliation.drift`, `freeside.reconciliation.caught` | kind, rail | any drift; more than 3 caught in an hour |
+
+- **Tags never carry** an invoice, store, order, address, amount or host.
+- **HttpClient metrics are not exported,** because their `server.address` tag would carry the BTCPay onion host. ASP.NET Core, Kestrel, rate-limiting and runtime meters are.
+- **Logs are not exported yet;** they wait for the redaction in #122.
+
 ### Database and migrations
 
 - **Roles:** before the first migration, a database admin runs [`bootstrap-roles.sql`](src/Freeside.Infrastructure/Database/bootstrap-roles.sql) once. It creates the group roles `freeside_migrator` (applies migrations, owns the tables) and `freeside_app` (what the hosts run as). Login roles are made members of these groups.

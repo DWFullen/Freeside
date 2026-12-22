@@ -3,6 +3,7 @@ using Freeside.Core.Messaging;
 using Freeside.Core.Monetary;
 using Freeside.Core.Payments;
 using Freeside.Infrastructure.Ledger;
+using Freeside.Infrastructure.Observability;
 using Freeside.Infrastructure.Payments;
 using Freeside.Infrastructure.Payments.Btcpay;
 using Freeside.Infrastructure.Persistence;
@@ -22,7 +23,7 @@ public sealed class PaymentServiceTests(PostgresFixture postgres)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly ScriptedRail _rail = new();
+    private ScriptedRail _rail = new();
 
     [Fact]
     public async Task Follows_the_rail_from_created_to_paid_with_one_ledger_entry_per_change()
@@ -39,6 +40,46 @@ public sealed class PaymentServiceTests(PostgresFixture postgres)
         Assert.Equal(
             ["payment.created: -> AwaitingPayment", "payment.state: AwaitingPayment -> PaymentSeen", "payment.state: PaymentSeen -> Confirming", "payment.state: Confirming -> Paid"],
             await LedgerAsync(invoice));
+    }
+
+    [Fact]
+    public async Task Emits_created_state_changes_and_payment_to_entitlement_time_per_rail()
+    {
+        // A rail ID of its own, because the meter is shared with tests running in parallel.
+        var rail = new RailId("metrics-" + Guid.NewGuid().ToString("N")[..8]);
+        _rail = new ScriptedRail { Id = rail };
+        using var metrics = new Observability.MetricCapture();
+        var invoice = await CreateAsync();
+
+        foreach (var (state, conditions) in new[] { (S.Processing, C.None), (S.Settled, C.None), (S.Settled, C.None) })
+        {
+            _rail.Next = (state, conditions);
+            await RefreshAsync(invoice);
+        }
+
+        Assert.Single(metrics.Of(PaymentMetrics.InvoicesCreatedName, ("rail", rail.Value)));
+        Assert.Equal(
+            ["Confirming", "Paid"],
+            metrics.Of(PaymentMetrics.InvoiceStateName, ("rail", rail.Value)).Select(m => m.Tags["state"]));
+        var elapsed = Assert.Single(metrics.Of(PaymentMetrics.PaymentToEntitlementName, ("rail", rail.Value)));
+        Assert.InRange(elapsed.Value, 0, 60_000);
+        Assert.All(metrics.All.Where(m => m.Tags.TryGetValue("rail", out var r) && r == rail.Value), m =>
+            Assert.DoesNotContain(m.Tags.Values, v => v.Contains(invoice.ExternalId, StringComparison.Ordinal) || v.Contains("store-1", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Lightning_style_straight_to_paid_counts_the_change_but_has_no_seen_time()
+    {
+        var rail = new RailId("metrics-" + Guid.NewGuid().ToString("N")[..8]);
+        _rail = new ScriptedRail { Id = rail };
+        using var metrics = new Observability.MetricCapture();
+        var invoice = await CreateAsync();
+
+        _rail.Next = (S.Settled, C.None);
+        await RefreshAsync(invoice);
+
+        Assert.Equal("Paid", Assert.Single(metrics.Of(PaymentMetrics.InvoiceStateName, ("rail", rail.Value))).Tags["state"]);
+        Assert.Empty(metrics.Of(PaymentMetrics.PaymentToEntitlementName, ("rail", rail.Value)));
     }
 
     [Fact]
@@ -237,7 +278,7 @@ public sealed class PaymentServiceTests(PostgresFixture postgres)
 
         public HashSet<string> Cancelled { get; } = [];
 
-        public RailId Id => RailId.BtcpayOnchain;
+        public RailId Id { get; init; } = RailId.BtcpayOnchain;
 
         public RailLayer Layer => RailLayer.OnChain;
 

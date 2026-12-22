@@ -106,6 +106,7 @@ public sealed partial class DownloadService(
         }
 
         var url = await store.GetDownloadUrlAsync(new ArtifactRef(build.ArtifactSha256, build.FileName), settings.UrlLifetime, cancellationToken).ConfigureAwait(false);
+        Observability.PaymentMetrics.Download(build.SizeBytes);
         return new(url, null);
     }
 

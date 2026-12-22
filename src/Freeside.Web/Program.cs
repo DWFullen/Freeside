@@ -5,6 +5,7 @@ using Freeside.Infrastructure.Artifacts;
 using Freeside.Infrastructure.Database;
 using Freeside.Infrastructure.Geo;
 using Freeside.Infrastructure.Messaging;
+using Freeside.Infrastructure.Observability;
 using Freeside.Infrastructure.Onboarding;
 using Freeside.Infrastructure.Payments;
 using Freeside.Infrastructure.Payouts.Signed;
@@ -21,6 +22,7 @@ using Freeside.Web.Security;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddBitcoinNetwork();
+builder.Services.AddFreesideTelemetry(builder.Configuration, "freeside-web");
 builder.Services.AddFreesideDatabase();
 builder.Services.AddFreesidePayments(builder.Configuration);
 builder.Services.AddFreesideFees(builder.Configuration);

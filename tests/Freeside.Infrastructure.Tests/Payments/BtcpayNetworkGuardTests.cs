@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Freeside.Infrastructure.Tests.Payments;
 
 /// <summary>AGENTS.md §2, invariant 4 (network binding) and §4.5 (no 0-conf without an ADR); project.md P8.</summary>
+[Collection(Observability.NodeSyncMetricTests.Collection)]
 public sealed class BtcpayNetworkGuardTests : IDisposable
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

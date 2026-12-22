@@ -107,6 +107,7 @@ public sealed class QueueProcessorTests(PostgresFixture postgres)
     {
         var type = Queues.UniqueKey("test.hosted-failing");
         var recorder = new Recorder();
+        using var metrics = new Observability.MetricCapture();
         using var host = BuildHost(
             services => services.AddScoped<IJobHandler>(_ => new JobHandler(type, recorder, fail: true)),
             maxAttempts: 3);
@@ -120,6 +121,8 @@ public sealed class QueueProcessorTests(PostgresFixture postgres)
         var row = await Queues.RowAsync(postgres, QueueDefinition.Jobs, id);
         Assert.Equal(3, row.Attempts);
         Assert.Equal("System.InvalidOperationException: Handler failed on attempt 3.", row.LastError);
+        Assert.NotEmpty(metrics.Of(Infrastructure.Observability.PaymentMetrics.QueueDeadName, ("queue", "jobs")));
+        Assert.NotEmpty(metrics.Of(Infrastructure.Observability.PaymentMetrics.QueueLagName, ("queue", "jobs")));
     }
 
     [Fact]

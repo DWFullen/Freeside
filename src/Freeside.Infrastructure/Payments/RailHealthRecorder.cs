@@ -57,6 +57,7 @@ internal sealed partial class RailHealthRecorder(
 
         foreach (var transition in transitions)
         {
+            Observability.PaymentMetrics.Breaker(transition.Rail, transition.To);
             if (transition.To == BreakerState.Open)
             {
                 LogOpened(logger, transition.Rail.Value, transition.Reason);

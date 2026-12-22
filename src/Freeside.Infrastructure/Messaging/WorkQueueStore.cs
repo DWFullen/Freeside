@@ -3,7 +3,8 @@ using Npgsql;
 
 namespace Freeside.Infrastructure.Messaging;
 
-internal sealed record ClaimedItem(string HandlerKey, WorkItem Item);
+/// <param name="WaitedMs">How long the row had been runnable when it was claimed.</param>
+internal sealed record ClaimedItem(string HandlerKey, WorkItem Item, long WaitedMs = 0);
 
 internal enum FailureOutcome
 {
@@ -44,7 +45,8 @@ internal sealed class WorkQueueStore(NpgsqlDataSource dataSource)
             SET status = 'Running', locked_by = @worker, locked_until = now() + @lease, attempts = q.attempts + 1
             FROM claimable
             WHERE q.id = claimable.id
-            RETURNING q.id, q.{queue.HandlerKeyColumn}, q.{queue.TypeColumn}, {payload}, q.attempts, q.correlation_id
+            RETURNING q.id, q.{queue.HandlerKeyColumn}, q.{queue.TypeColumn}, {payload}, q.attempts, q.correlation_id,
+                (extract(epoch FROM now() - q.run_after) * 1000)::bigint
             """);
         command.Parameters.AddWithValue("keys", handlerKeys.ToArray());
         command.Parameters.AddWithValue("batch", batchSize);
@@ -62,7 +64,8 @@ internal sealed class WorkQueueStore(NpgsqlDataSource dataSource)
                     reader.GetString(2),
                     reader.GetString(3),
                     reader.GetInt32(4),
-                    reader.IsDBNull(5) ? null : reader.GetString(5))));
+                    reader.IsDBNull(5) ? null : reader.GetString(5)),
+                reader.GetInt64(6)));
         }
 
         return [.. claimed.OrderBy(c => c.Item.Id)];

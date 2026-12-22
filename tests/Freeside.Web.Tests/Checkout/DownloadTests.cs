@@ -47,8 +47,21 @@ public sealed class DownloadTests(AuthServices services) : IDisposable
         using var client = factory.CreateClient();
         await SignedIn.AccountAsync(services, client);
         var (build, content) = await OwnedBuildAsync(factory, client);
+        var bytes = new System.Collections.Concurrent.ConcurrentQueue<long>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == Infrastructure.Observability.PaymentMetrics.MeterName
+                && instrument.Name == Infrastructure.Observability.PaymentMetrics.DownloadBytesName)
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, _, _) => bytes.Enqueue(value));
+        listener.Start();
 
         var url = await DownloadUrlAsync(client, build);
+        Assert.Contains((long)content.Length, bytes); // the egress estimate (#121)
         Assert.StartsWith(FakeArtifactStore.PathPrefix, url.OriginalString, StringComparison.Ordinal);
 
         using var whole = await client.GetAsync(url, Ct);

@@ -149,6 +149,18 @@ public sealed class WorkQueueStoreTests(PostgresFixture postgres) : IAsyncDispos
     }
 
     [Fact]
+    public async Task A_claim_reports_how_long_the_row_waited_for_the_queue_lag_metric()
+    {
+        var type = Queues.UniqueKey("test.lag");
+        await Queues.ScheduleAsync(postgres, type, runAfter: DateTimeOffset.UtcNow.AddMinutes(-10));
+
+        var claimed = Assert.Single(await Store.ClaimAsync(_jobs, "worker", [type], 10, _lease, Ct));
+
+        // The database's clock, not the test's: ten minutes, give or take the round trip.
+        Assert.InRange(claimed.WaitedMs, 9 * 60_000, 11 * 60_000);
+    }
+
+    [Fact]
     public async Task Releasing_a_claim_does_not_count_the_attempt()
     {
         var type = Queues.UniqueKey("test.release");

@@ -6,6 +6,7 @@ using Freeside.Infrastructure.Catalog;
 using Freeside.Infrastructure.Database;
 using Freeside.Infrastructure.Dmca;
 using Freeside.Infrastructure.Messaging;
+using Freeside.Infrastructure.Observability;
 using Freeside.Infrastructure.Operations;
 using Freeside.Infrastructure.Fees;
 using Freeside.Infrastructure.Payments;
@@ -26,6 +27,7 @@ public static class WorkerServices
     public static IServiceCollection Configure(IServiceCollection services, IConfiguration configuration)
     {
         services.AddBitcoinNetwork();
+        services.AddFreesideTelemetry(configuration, "freeside-worker");
         services.AddFreesidePayments(configuration);
         services.AddFreesideFees(configuration);
         services.AddFreesideDatabase();

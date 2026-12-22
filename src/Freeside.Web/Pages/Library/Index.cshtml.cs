@@ -166,6 +166,7 @@ public sealed class IndexModel(LibraryService library, ClaimCodes claimCodes, Do
         (Response.StatusCode, Error) = decision.Refusal switch
         {
             DownloadRefusal.Frozen => (StatusCodes.Status403Forbidden, "Downloads for this title are paused while a refund or payment review finishes."),
+            DownloadRefusal.Blocked => (StatusCodes.Status410Gone, "That file was found to contain malware, so Freeside no longer serves it. If you have a copy, delete it."),
             DownloadRefusal.RateLimited => (StatusCodes.Status429TooManyRequests, "That's a lot of downloads in an hour. Try again later."),
             DownloadRefusal.Unavailable => (StatusCodes.Status503ServiceUnavailable, "Downloads aren't available right now. Try again later."),
             _ => (StatusCodes.Status404NotFound, "That download isn't in your library."),

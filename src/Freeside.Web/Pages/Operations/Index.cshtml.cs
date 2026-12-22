@@ -25,6 +25,7 @@ public sealed class IndexModel(
     SignInManager<FreesideUser> signIn,
     PasskeyStepUp stepUp,
     OperatorReviews reviews,
+    Takedowns takedowns,
     IOptionsMonitor<OperatorOptions> options) : PageModel
 {
     public const string StepUpRequired = "Confirm with your passkey first. Every review answer needs it.";
@@ -44,7 +45,22 @@ public sealed class IndexModel(
     [BindProperty]
     public string? Reason { get; set; }
 
+    /// <summary>A title (ID or developer/title) to hold, or a held title's ID to lift.</summary>
+    [BindProperty]
+    public string? Title { get; set; }
+
+    /// <summary>A build (ID or SHA-256) to block, or a blocked SHA-256 to unblock.</summary>
+    [BindProperty]
+    public string? Build { get; set; }
+
+    [BindProperty]
+    public BlockCode? Code { get; set; }
+
     public IReadOnlyList<ReviewItem> Items { get; private set; } = [];
+
+    public IReadOnlyList<ActiveHold> Holds { get; private set; } = [];
+
+    public IReadOnlyList<ActiveBlock> Blocks { get; private set; } = [];
 
     public bool SteppedUp { get; private set; }
 
@@ -104,8 +120,69 @@ public sealed class IndexModel(
         return await ShowAsync();
     }
 
+    /// <summary>Takes a title off sale until an operator lifts the hold (#249). Owners keep it (P3).</summary>
+    public Task<IActionResult> OnPostHoldAsync() =>
+        TakedownAsync(async id => Message = $"Title {await takedowns.HoldAsync(Title ?? "", id, Reason ?? "", HttpContext.RequestAborted):D} is on hold and off sale.");
+
+    public Task<IActionResult> OnPostLiftAsync() =>
+        TakedownAsync(async id =>
+        {
+            if (!Guid.TryParse(Title, out var titleId))
+            {
+                throw new TakedownRefusedException("Pick a held title from the list.");
+            }
+
+            await takedowns.LiftHoldAsync(titleId, id, Reason ?? "", HttpContext.RequestAborted);
+            Message = "Hold lifted. The developer can list the title again.";
+        });
+
+    /// <summary>Blocks a build's bytes as confirmed malware (ADR 0016): the one exception to P3.</summary>
+    public Task<IActionResult> OnPostBlockAsync() =>
+        TakedownAsync(async id =>
+        {
+            if (Code is not { } code)
+            {
+                throw new TakedownRefusedException("Choose why: a confirmed scan hit or a confirmed report. Nothing else allows a block.");
+            }
+
+            var sha = await takedowns.BlockAsync(Build ?? "", code, id, Reason ?? "", HttpContext.RequestAborted);
+            Message = $"Blocked sha256 {sha}. Owners are being emailed, and the title is on hold.";
+        });
+
+    public Task<IActionResult> OnPostUnblockAsync() =>
+        TakedownAsync(async id =>
+        {
+            await takedowns.UnblockAsync(Build ?? "", id, Reason ?? "", HttpContext.RequestAborted);
+            Message = "Unblocked. Owners can download the file again.";
+        });
+
     /// <summary>The actor written to the ledger for an operator's answer.</summary>
     public static string OperatorId(Guid accountId) => "operator:" + accountId.ToString("D");
+
+    private async Task<IActionResult> TakedownAsync(Func<string, Task> act)
+    {
+        if (await OperatorAsync() is not { } user || !HasPasskey)
+        {
+            return NotFound();
+        }
+
+        if (!stepUp.IsFresh(HttpContext, user.Id))
+        {
+            Error = StepUpRequired;
+            return await ShowAsync();
+        }
+
+        try
+        {
+            await act(OperatorId(user.Id));
+        }
+        catch (TakedownRefusedException ex)
+        {
+            Error = ex.Message;
+        }
+
+        return await ShowAsync();
+    }
 
     private async Task<FreesideUser?> OperatorAsync()
     {
@@ -124,6 +201,8 @@ public sealed class IndexModel(
         if (HasPasskey)
         {
             Items = await reviews.ListAsync(HttpContext.RequestAborted);
+            Holds = await takedowns.HoldsAsync(HttpContext.RequestAborted);
+            Blocks = await takedowns.BlocksAsync(HttpContext.RequestAborted);
         }
 
         return Page();

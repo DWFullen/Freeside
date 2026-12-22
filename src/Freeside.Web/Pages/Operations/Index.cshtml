@@ -75,4 +75,76 @@ else
     </tbody>
   </table>
 }
+
+<h2>Takedowns</h2>
+<p>Holding a title takes it off sale until you lift the hold; owners keep their copies. Blocking a build is only for confirmed malware (<a href="https://github.com/DWFullen/Freeside/blob/main/docs/adr/0016-operator-takedowns-and-malware-blocks.md">ADR 0016</a>): nobody can download those bytes, every owner is emailed the SHA-256, and the title goes on hold. Both need your passkey and a reason, and go on the ledger.</p>
+
+<form method="post" asp-page-handler="Hold" data-testid="hold-form">
+  <label>Title (ID, or developer/title) <input name="Title" required maxlength="200"></label>
+  <label>Reason <input name="Reason" required maxlength="500"></label>
+  <button type="submit">Hold off sale</button>
+</form>
+
+<form method="post" asp-page-handler="Block" data-testid="block-form">
+  <label>Build (ID or SHA-256) <input name="Build" required maxlength="64"></label>
+  <label>Why
+    <select name="Code" required>
+      <option value="">Choose…</option>
+      <option value="@BlockCode.ConfirmedScanHit">Confirmed scan hit</option>
+      <option value="@BlockCode.ConfirmedReport">Confirmed report</option>
+    </select>
+  </label>
+  <label>Reason <input name="Reason" required maxlength="500"></label>
+  <button type="submit">Block as malware</button>
+</form>
+
+@if (Model.Holds.Count > 0)
+{
+  <table data-testid="holds">
+    <thead><tr><th>Since</th><th>Title</th><th>By</th><th>Reason</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var hold in Model.Holds)
+    {
+      <tr data-title-id="@hold.TitleId">
+        <td>@hold.Since.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</td>
+        <td>@hold.Title by @hold.Developer</td>
+        <td>@hold.OperatorId</td>
+        <td>@hold.Reason</td>
+        <td>
+          <form method="post" asp-page-handler="Lift">
+            <input type="hidden" name="Title" value="@hold.TitleId">
+            <label>Reason <input name="Reason" required maxlength="500"></label>
+            <button type="submit">Lift hold</button>
+          </form>
+        </td>
+      </tr>
+    }
+    </tbody>
+  </table>
+}
+
+@if (Model.Blocks.Count > 0)
+{
+  <table data-testid="blocks">
+    <thead><tr><th>Since</th><th>Build</th><th>SHA-256</th><th>Why</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var block in Model.Blocks)
+    {
+      <tr data-sha256="@block.Sha256">
+        <td>@block.Since.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</td>
+        <td>@block.Title @block.Version, @block.FileName</td>
+        <td><code class="wrap">@block.Sha256</code></td>
+        <td>@block.Code by @block.OperatorId: @block.Reason</td>
+        <td>
+          <form method="post" asp-page-handler="Unblock">
+            <input type="hidden" name="Build" value="@block.Sha256">
+            <label>Reason <input name="Reason" required maxlength="500"></label>
+            <button type="submit">Unblock (false positive)</button>
+          </form>
+        </td>
+      </tr>
+    }
+    </tbody>
+  </table>
+}
 <script src="/js/passkeys.js"></script>

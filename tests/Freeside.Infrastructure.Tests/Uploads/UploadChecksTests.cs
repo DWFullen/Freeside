@@ -461,6 +461,29 @@ public sealed class UploadChecksTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Bytes_blocked_as_malware_are_never_published_again()
+    {
+        var (account, title) = await SeedAsync();
+        var content = Zip(305);
+        var first = await VerifiedAsync(account, title, "1.0", content);
+        Assert.True(await With<UploadPromotion, bool>(p => p.PromoteAsync(first, Ct)));
+        var upload = await UploadRowAsync(first);
+        Assert.Equal(1L, await CountAsync($"""
+            WITH b AS (INSERT INTO artifact_blocks (artifact_sha256, build_id, action, code, operator_id, reason, at)
+                VALUES ('{upload.Sha256}', '{upload.BuildId}', 'Placed', 'ConfirmedScanHit', 'operator:test', 'scan hit', now()) RETURNING 1)
+            SELECT count(*) FROM b
+            """));
+
+        // ADR 0016: the same bytes uploaded again as a new version are rejected, not republished.
+        var again = await VerifiedAsync(account, title, "1.1", content);
+        Assert.False(await With<UploadPromotion, bool>(p => p.PromoteAsync(again, Ct)));
+        var rejected = await UploadRowAsync(again);
+        Assert.Equal(UploadState.Rejected, rejected.State);
+        Assert.Contains("blocked as malware", rejected.RejectReason, StringComparison.Ordinal);
+        Assert.Equal(0L, await CountAsync($"SELECT count(*) FROM builds WHERE title_id = '{title}' AND version = '1.1'"));
+    }
+
+    [Fact]
     public async Task Bytes_changed_after_the_checks_are_never_published()
     {
         var (account, title) = await SeedAsync();

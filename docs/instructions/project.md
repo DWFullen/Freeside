@@ -85,7 +85,7 @@ A multi-developer store for DRM-free games and other digital goods, similar to G
 |---|---|---|
 | P1 | **The platform never receives, holds or routes buyer funds for a developer's sale.** The only money it receives is its own revenue: listing fees, prepaid-pool top-ups and ACH debits of accrued fees | This is what keeps the platform out of money transmission (§6). Breaking it changes the legal position |
 | P2 | **The prepaid pool is closed-loop.** It is spent only on platform fees. It is never used to pay refunds, buyers or any third party, and it cannot be transferred | Using it for anything else looks like transmitting money for others. Also see the prepaid-access flag in §6 |
-| P3 | **Buyers never lose ownership.** Delisting, unpaid fees, a developer closing their account or a paused storefront stop *new sales* only. Builds stay downloadable for existing owners | This is GOG's ownership promise, and the developer agreement grants it (§7) |
+| P3 | **Buyers never lose ownership.** Delisting, unpaid fees, a developer closing their account or a paused storefront stop *new sales* only. Builds stay downloadable for existing owners. The only exception is a build confirmed to be malware (ADR 0016) | This is GOG's ownership promise, and the developer agreement grants it (§7) |
 | P4 | **Changing a developer's payout destination** needs step-up authentication (passkey), a mandatory delay (default 72 h), a notice through every verified channel, and a signature from the developer's **Nostr key** (D11). The key is pinned **outside the platform database**, through NIP-05 on the developer's own domain, fetched live. Checkout checks the signature against that pin before creating a payment request. A hash commitment of each signed config is published to Nostr relays so developers and third parties can detect tampering. The xpub itself is never published (`AGENTS.md` invariant 8). Details go in `docs/instructions/payments.md` | The platform acts as the BTCPay host, and a host can swap a merchant's xpub. Someone who can only write to the database can't forge the signature or the pin. A full compromise of the app server can't be stopped by the server's own checks, only **detected**; that is what the relay commitments are for |
 | P5 | **Sell only to US buyers** until an ADR covers other jurisdictions | Platform delivery makes it the EU VAT "deemed supplier" (§6) |
 | P6 | **A single static on-chain address is never accepted** as a payout destination | Payments can't be tied to orders, the address gets reused, and the developer's revenue becomes public. Violates `AGENTS.md` invariant 9 |
@@ -426,6 +426,7 @@ The user's direction: self-serve, judged automatically against platform standard
 | 0012 | Terraform with Azure Verified Modules, the state backend, and secrets kept out of state (written) |
 | 0013 | BTCPay Server on the operator's Start9 node, not in Azure (written, D20) |
 | 0015 | Receipt signing: ECDSA P-256 in Key Vault, published JWK Set (written, #15) |
+| 0016 | Operator takedowns: title holds, and the malware block as the one exception to P3 (written, #249) |
 
 ## Non-goals
 

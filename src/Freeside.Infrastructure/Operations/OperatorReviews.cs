@@ -440,8 +440,10 @@ public static class OperationsServiceCollectionExtensions
             .ValidateOnStart();
         services.TryAddScoped<OperatorReviews>();
         services.TryAddScoped<DeveloperStanding>();
+        services.TryAddScoped<Takedowns>();
         if (worker)
         {
+            services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Messaging.IOutboxHandler, TakedownEmailHandler>());
             services.AddHostedService<TitleSamplingService>();
             services.AddHostedService<DeveloperStandingService>();
         }

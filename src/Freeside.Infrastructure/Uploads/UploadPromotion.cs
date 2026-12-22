@@ -62,6 +62,15 @@ public sealed partial class UploadPromotion(
         }
 
         var sha = upload.Sha256!;
+        if ((await Operations.Takedowns.BlockedAsync(db, [sha], cancellationToken).ConfigureAwait(false)).Count > 0)
+        {
+            // Bytes an operator blocked as malware never publish again (#249, ADR 0016).
+            LogBlocked(logger, upload.Id, sha);
+            await uploads.RejectAsync(upload, "This file was blocked as malware, so it can't be published.", "system", cancellationToken: cancellationToken).ConfigureAwait(false);
+            await quarantine.DeleteAsync(upload.BlobName, cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+
         PublishResult result;
         try
         {
@@ -113,6 +122,9 @@ public sealed partial class UploadPromotion(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Upload {UploadId} promoted as build {BuildId} at sha256/{Sha256}.")]
     private static partial void LogPromoted(ILogger logger, Guid uploadId, Guid buildId, string sha256);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Upload {UploadId} has bytes blocked as malware (sha256/{Sha256}); rejected, nothing published.")]
+    private static partial void LogBlocked(ILogger logger, Guid uploadId, string sha256);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Upload {UploadId} no longer matches its checked hash ({Detail}); rejected, nothing published.")]
     private static partial void LogMismatch(ILogger logger, Guid uploadId, string detail);

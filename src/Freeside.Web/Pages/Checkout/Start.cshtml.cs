@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Freeside.Core.Catalog;
 using Freeside.Infrastructure;
 using Freeside.Infrastructure.Checkout;
+using Freeside.Web.Catalog;
 using Freeside.Web.Checkout;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -15,7 +16,7 @@ namespace Freeside.Web.Pages.Checkout;
 /// pay-what-you-want, then pays on the next page. Creating payment requests is rate-limited.
 /// </summary>
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, FreeClaimService freeClaims) : PageModel
+public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, FreeClaimService freeClaims, AgeGate ageGate) : PageModel
 {
     public const string ClaimTokenKey = "Freeside.Checkout.ClaimToken";
 
@@ -45,14 +46,14 @@ public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, F
     /// <summary>A guest's code for a free title they just claimed. Shown once.</summary>
     public string? FreeClaimCode { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync() => await LoadAsync() ? Page() : NotFound();
+    public async Task<IActionResult> OnGetAsync() => await GateAsync() ?? Page();
 
     [EnableRateLimiting(Accounts.AuthenticationSetup.RateLimitPolicy)]
     public async Task<IActionResult> OnPostAsync()
     {
-        if (!await LoadAsync())
+        if (await GateAsync() is { } refused)
         {
-            return NotFound();
+            return refused;
         }
 
         try
@@ -80,9 +81,9 @@ public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, F
     [EnableRateLimiting(Accounts.AuthenticationSetup.RateLimitPolicy)]
     public async Task<IActionResult> OnPostClaimAsync()
     {
-        if (!await LoadAsync())
+        if (await GateAsync() is { } refused)
         {
-            return NotFound();
+            return refused;
         }
 
         try
@@ -105,6 +106,21 @@ public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, F
         }
     }
 
+    // Not on sale: 404. Mature and not yet confirmed 18+: the age gate first (#73, #70).
+    private async Task<IActionResult?> GateAsync()
+    {
+        if (!await LoadAsync())
+        {
+            return NotFound();
+        }
+
+        return _needsAgeGate && !await ageGate.IsAttestedAsync(HttpContext)
+            ? Redirect(AgeGate.GatePath($"/{Developer}/{Title}"))
+            : null;
+    }
+
+    private bool _needsAgeGate;
+
     private async Task<bool> LoadAsync()
     {
         var item = await (
@@ -118,6 +134,7 @@ public sealed class StartModel(FreesideDbContext db, CheckoutService checkout, F
             return false;
         }
 
+        _needsAgeGate = Freeside.Infrastructure.Catalog.CatalogVisibility.NeedsAgeGate(item.Title);
         TitleName = item.Title.Name;
         DeveloperName = item.Developer;
         Price = item.Title.Price;

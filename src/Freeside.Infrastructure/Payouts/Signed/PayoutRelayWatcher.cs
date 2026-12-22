@@ -131,6 +131,7 @@ public static class SignedPayoutServiceCollectionExtensions
             .RemoveAllLoggers();
         services.TryAddSingleton<Nip05Resolver>();
         services.TryAddScoped<PayoutConfigs>();
+        services.TryAddScoped<PayoutSetup>();
         switch (configuration[$"{SignedPayoutOptions.SectionName}:RelayAdapter"])
         {
             case SignedPayoutOptions.FakeRelays:

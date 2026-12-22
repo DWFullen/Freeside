@@ -194,6 +194,7 @@ public static class PaymentRailServiceCollectionExtensions
             .RemoveAllLoggers();
         services.TryAddSingleton<LnurlVerifyRail>();
         services.AddSingleton<IPaymentRail>(provider => provider.GetRequiredService<LnurlVerifyRail>());
+        services.TryAddSingleton<ILightningAddressProbe>(provider => provider.GetRequiredService<LnurlVerifyRail>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IInboxHandler, LnurlVerifyInboxHandler>());
 
         return services;

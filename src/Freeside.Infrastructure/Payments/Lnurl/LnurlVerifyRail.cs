@@ -12,6 +12,13 @@ using Microsoft.Extensions.Options;
 
 namespace Freeside.Infrastructure.Payments.Lnurl;
 
+/// <summary>Checks a Lightning Address can back a developer's sales (#84): LNURL-pay with a LUD-21 verify URL.</summary>
+public interface ILightningAddressProbe
+{
+    /// <summary>Throws <see cref="RailAccountRejectedException"/> when the address can't be used.</summary>
+    Task ProbeAsync(string account, CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// The Lightning backup rail (#93, project.md §4.2): a BOLT11 invoice from the developer's
 /// Lightning Address (LUD-16, LUD-06), paid straight to their provider, and verified by polling
@@ -32,7 +39,7 @@ internal sealed class LnurlVerifyRail(
     IOptionsMonitor<LnurlOptions> options,
     IOptions<BitcoinOptions> bitcoin,
     TimeProvider time,
-    ILogger<LnurlVerifyRail> logger) : IPaymentRail
+    ILogger<LnurlVerifyRail> logger) : IPaymentRail, ILightningAddressProbe
 {
     public const string HttpClientName = "Freeside.Lnurl";
 
@@ -43,53 +50,9 @@ internal sealed class LnurlVerifyRail(
     public async Task<RailInvoice> CreateAsync(PaymentRequestSpec request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var settings = options.CurrentValue;
-        if (!LightningAddress.TryParse(request.Account, settings.AllowLoopback, out var address))
-        {
-            throw Reject(request.Account, "isn't a Lightning Address");
-        }
-
         var amount = request.Amount.Value;
-        var pay = await GetJsonAsync(address!.PayEndpoint(settings.AllowLoopback), request.Account, cancellationToken).ConfigureAwait(false);
-        if (Text(pay, "tag") != "payRequest"
-            || Text(pay, "callback") is not { } callbackText
-            || Text(pay, "metadata") is not { } metadata
-            || Long(pay, "minSendable") is not { } min
-            || Long(pay, "maxSendable") is not { } max)
-        {
-            throw Reject(request.Account, "returned no LNURL-pay request");
-        }
-
-        if (amount < min || amount > max)
-        {
-            throw Reject(request.Account, $"can't receive {amount} msat (accepts {min}–{max})");
-        }
-
-        var callback = RequireUrl(callbackText, request.Account, "callback");
-        var invoiceResponse = await GetJsonAsync(WithAmount(callback, amount), request.Account, cancellationToken).ConfigureAwait(false);
-        if (Text(invoiceResponse, "pr") is not { } pr || Text(invoiceResponse, "verify") is not { } verifyText)
-        {
-            throw Reject(request.Account, "returned no invoice with a LUD-21 verify URL");
-        }
-
-        var verify = RequireUrl(verifyText, request.Account, "verify");
-        var invoice = ParseInvoice(pr, request.Account);
-        if (invoice.MinimumAmount.MilliSatoshi != amount)
-        {
-            throw Reject(request.Account, "returned an invoice for a different amount");
-        }
-
-        if (!invoice.VerifyDescriptionHash(metadata))
-        {
-            throw Reject(request.Account, "returned an invoice whose description hash isn't the LNURL metadata's (LUD-06)");
-        }
-
+        var (pr, verify, invoice) = await FetchInvoiceAsync(request.Account, amount, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
-        if (invoice.ExpiryDate <= now)
-        {
-            throw Reject(request.Account, "returned an expired invoice");
-        }
-
         var paymentHash = invoice.PaymentHash!.ToString();
         using (var scope = scopes.CreateScope())
         {
@@ -108,6 +71,65 @@ internal sealed class LnurlVerifyRail(
         }
 
         return new RailInvoice(new RailInvoiceRef(Id, request.Account, paymentHash), pr, new MilliSats(amount), invoice.ExpiryDate);
+    }
+
+    /// <summary>
+    /// The intake check for a Lightning backup (#84): resolves the address and asks for an invoice
+    /// at its minimum amount, which must carry a LUD-21 <c>verify</c> URL and pass every check
+    /// checkout makes. Nothing is stored; the invoice is never shown to anyone.
+    /// </summary>
+    public async Task ProbeAsync(string account, CancellationToken cancellationToken = default) =>
+        await FetchInvoiceAsync(account, null, cancellationToken).ConfigureAwait(false);
+
+    private async Task<(string Pr, Uri Verify, BOLT11PaymentRequest Invoice)> FetchInvoiceAsync(string account, long? requested, CancellationToken cancellationToken)
+    {
+        var settings = options.CurrentValue;
+        if (!LightningAddress.TryParse(account, settings.AllowLoopback, out var address))
+        {
+            throw Reject(account, "isn't a Lightning Address");
+        }
+
+        var pay = await GetJsonAsync(address!.PayEndpoint(settings.AllowLoopback), account, cancellationToken).ConfigureAwait(false);
+        if (Text(pay, "tag") != "payRequest"
+            || Text(pay, "callback") is not { } callbackText
+            || Text(pay, "metadata") is not { } metadata
+            || Long(pay, "minSendable") is not { } min
+            || Long(pay, "maxSendable") is not { } max)
+        {
+            throw Reject(account, "returned no LNURL-pay request");
+        }
+
+        var amount = requested ?? min;
+        if (amount < min || amount > max)
+        {
+            throw Reject(account, $"can't receive {amount} msat (accepts {min}–{max})");
+        }
+
+        var callback = RequireUrl(callbackText, account, "callback");
+        var invoiceResponse = await GetJsonAsync(WithAmount(callback, amount), account, cancellationToken).ConfigureAwait(false);
+        if (Text(invoiceResponse, "pr") is not { } pr || Text(invoiceResponse, "verify") is not { } verifyText)
+        {
+            throw Reject(account, "returned no invoice with a LUD-21 verify URL");
+        }
+
+        var verify = RequireUrl(verifyText, account, "verify");
+        var invoice = ParseInvoice(pr, account);
+        if (invoice.MinimumAmount.MilliSatoshi != amount)
+        {
+            throw Reject(account, "returned an invoice for a different amount");
+        }
+
+        if (!invoice.VerifyDescriptionHash(metadata))
+        {
+            throw Reject(account, "returned an invoice whose description hash isn't the LNURL metadata's (LUD-06)");
+        }
+
+        if (invoice.ExpiryDate <= time.GetUtcNow())
+        {
+            throw Reject(account, "returned an expired invoice");
+        }
+
+        return (pr, verify, invoice);
     }
 
     public async Task<RailInvoiceSnapshot> GetAsync(RailInvoiceRef invoice, CancellationToken cancellationToken = default)

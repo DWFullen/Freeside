@@ -1,0 +1,88 @@
+@page "/{developer}/{title}"
+@model Freeside.Web.Pages.Product.IndexModel
+@using Freeside.Core.Catalog
+@using Freeside.Web.Catalog
+@{
+    var view = Model.View;
+    var title = view.Title;
+    var developer = view.Developer;
+    var price = title.Price;
+    ViewData["Title"] = title.Name;
+}
+@section Head {
+  <link rel="stylesheet" href="/@developer.Slug/theme.css">
+}
+<article class="product" data-testid="product">
+  <h1>@title.Name</h1>
+  <p>by <a href="/@developer.Slug">@developer.DisplayName</a></p>
+  @if (title.Summary is { } summary)
+  {
+    <p class="summary">@summary</p>
+  }
+
+  @if (title.Classification == ContentClassification.Mature)
+  {
+    <p data-testid="mature"><strong>Mature</strong></p>
+  }
+  @if (title.ContentDescriptors.Count > 0)
+  {
+    <p data-testid="descriptors">Content: @string.Join(", ", title.ContentDescriptors)</p>
+  }
+
+  <section class="buy" data-testid="price">
+    @if (price is null || price.Kind == PriceKind.Free)
+    {
+      <p><strong>Free</strong></p>
+    }
+    else if (price.Kind == PriceKind.Fixed)
+    {
+      var shown = PriceDisplay.Show(price.Amount!.Value, view.Rate);
+      <p><strong>@shown.Set</strong>@if (shown.Converted is not null) {<text> (about @shown.Converted)</text>}</p>
+    }
+    else
+    {
+      var floor = PriceDisplay.Show(price.Amount!.Value, view.Rate);
+      var suggested = PriceDisplay.Show(price.Suggested!.Value, view.Rate);
+      <p>Pay what you want, from <strong>@floor.Set</strong>@if (floor.Converted is not null) {<text> (about @floor.Converted)</text>}. Suggested: <strong>@suggested.Set</strong>@if (suggested.Converted is not null) {<text> (about @suggested.Converted)</text>}.</p>
+    }
+    @if (view.Rate is { } rate)
+    {
+      <p><small>Converted at @rate.Rate USD/BTC (@rate.Source). Dollars to sats round up to a whole sat; sats to dollars round down to a cent. Checkout locks the exact amount.</small></p>
+    }
+
+    @if (view.CanBuy)
+    {
+      <p><a class="button" data-testid="buy" href="/checkout/@developer.Slug/@title.Slug">@(price is { Kind: PriceKind.Free } ? "Add to library" : "Buy")</a></p>
+      <p data-testid="refund">Refundable within @view.RefundDays days of purchase, even after you download and play it.</p>
+    }
+    else
+    {
+      <p role="status" data-testid="not-for-sale">This title can't be bought right now. If you already own it, it's in your <a href="/library">library</a>.</p>
+    }
+  </section>
+
+  @if (title.Description is { } description)
+  {
+    <section data-testid="description">@SafeMarkdown.Render(description)</section>
+  }
+
+  @if (title.SystemRequirements is { } requirements)
+  {
+    <h2>System requirements</h2>
+    <section data-testid="requirements">@SafeMarkdown.Render(requirements)</section>
+  }
+
+  @if (view.Versions.Count > 0)
+  {
+    <h2>Versions</h2>
+    @foreach (var version in view.Versions)
+    {
+      <section data-testid="version">
+        <h3>@version.Version <small>(@string.Join(", ", version.Platforms), @version.ReleasedAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))</small></h3>
+        @SafeMarkdown.Render(version.Changelog)
+      </section>
+    }
+  }
+
+  <p><small>DRM-free: installers work offline, with no account or launcher needed to play.</small></p>
+</article>

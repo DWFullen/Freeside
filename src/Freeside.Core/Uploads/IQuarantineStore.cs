@@ -21,6 +21,7 @@ public interface IQuarantineStore
     Task<long> CommitAsync(string blobName, IReadOnlyList<string> blockIds, CancellationToken cancellationToken = default);
 
     /// <summary>Reads the committed blob (server side only).</summary>
+    /// <exception cref="FileNotFoundException">The blob isn't there.</exception>
     Task<Stream> OpenReadAsync(string blobName, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes the blob and any uncommitted blocks. Deleting a missing blob is not an error.</summary>

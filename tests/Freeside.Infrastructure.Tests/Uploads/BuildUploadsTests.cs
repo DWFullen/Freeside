@@ -80,7 +80,6 @@ public sealed class BuildUploadsTests(PostgresFixture postgres, AzuriteFixture a
 
         Assert.Equal(UploadState.Uploaded, done.State);
         Assert.Null(done.Target);
-        Assert.Equal(1L, await CountAsync($"SELECT count(*) FROM outbox_messages WHERE message_type = '{BuildUploads.UploadedMessageType}' AND payload::text LIKE '%{started.Id}%'"));
         Assert.Equal(2L, await CountAsync($"SELECT count(*) FROM ledger_entries WHERE subject_type = 'build-upload' AND subject_id = '{started.Id}'"));
 
         // Completing twice changes nothing.

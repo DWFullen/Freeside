@@ -15,6 +15,7 @@
         "Fees__Collector__Adapter": "Fake",
         "Payments__Strike__Adapter": "Fake",
         "Uploads__Adapter": "Fake",
+        "Uploads__Scanner": "Fake",
         "Payments__RateAdapter": "Fake",
         "Payments__PayoutPlanAdapter": "Fake",
         "Artifacts__Adapter": "Fake"

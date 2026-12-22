@@ -779,6 +779,10 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("violation");
 
+                    b.Property<DateTimeOffset>("WritableUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("writable_until");
+
                     b.HasKey("Id")
                         .HasName("pk_build_uploads");
 

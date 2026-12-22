@@ -22,10 +22,22 @@ public static class UploadServiceCollectionExtensions
         services.TryAddScoped<BuildUploads>();
         services.TryAddScoped<UploadReviews>();
         services.TryAddScoped<UploadChecks>();
+        services.TryAddScoped<UploadPipeline>();
         if (worker)
         {
             services.AddHostedService<UploadMaintenance>();
-            services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Messaging.IOutboxHandler, UploadCheckHandler>());
+            services.AddHostedService<UploadPipelineService>();
+        }
+
+        switch (configuration[$"{UploadOptions.SectionName}:Scanner"])
+        {
+            case UploadOptions.DefenderScanner:
+                services.TryAddSingleton<IMalwareScanResults, DefenderScanResults>();
+                break;
+            case UploadOptions.FakeAdapter:
+                Core.Fakes.FakeServiceCollectionExtensions.AddFake<IMalwareScanResults, FakeMalwareScanResults>(services);
+                services.TryAddSingleton(provider => (FakeMalwareScanResults)provider.GetRequiredService<IMalwareScanResults>());
+                break;
         }
         switch (configuration[$"{UploadOptions.SectionName}:Adapter"])
         {

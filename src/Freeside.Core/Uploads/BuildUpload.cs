@@ -33,6 +33,9 @@ public sealed class BuildUpload
 {
     public const int MaxReasonLength = 500;
 
+    /// <summary>Added to every grant's recorded end, for the store's clock and the time the grant takes to mint.</summary>
+    public static readonly TimeSpan GrantMargin = TimeSpan.FromMinutes(5);
+
     private BuildUpload()
     {
         Version = "";
@@ -102,6 +105,12 @@ public sealed class BuildUpload
     /// <summary>The build it became, once promoted.</summary>
     public Guid? BuildId { get; private set; }
 
+    /// <summary>
+    /// When the last write grant handed out expires. Until then the developer could still change the
+    /// blob, so nothing is checked, scanned or promoted before it (#106).
+    /// </summary>
+    public DateTimeOffset WritableUntil { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -109,6 +118,20 @@ public sealed class BuildUpload
     public bool IsFinal => State is UploadState.Promoted or UploadState.Rejected;
 
     public static string BlobNameFor(Guid id) => $"uploads/{id:N}";
+
+    /// <summary>Records a write grant that lasts until <paramref name="until"/>. Call before handing it out.</summary>
+    public void Granted(DateTimeOffset until)
+    {
+        if (State != UploadState.Pending)
+        {
+            throw new InvalidOperationException($"Upload {Id} is {State}; it takes no more writes.");
+        }
+
+        if (until > WritableUntil)
+        {
+            WritableUntil = until;
+        }
+    }
 
     public void MarkUploaded(DateTimeOffset now) => Move(UploadState.Pending, UploadState.Uploaded, now);
 

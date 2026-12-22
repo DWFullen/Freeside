@@ -1,7 +1,5 @@
-using System.Text.Json;
 using Freeside.Core.Catalog;
 using Freeside.Core.Ledger;
-using Freeside.Core.Messaging;
 using Freeside.Core.Persistence;
 using Freeside.Core.Uploads;
 using Microsoft.EntityFrameworkCore;
@@ -51,14 +49,12 @@ public sealed partial class BuildUploads(
     FreesideDbContext db,
     IUnitOfWork unitOfWork,
     ILedgerWriter ledger,
-    IOutbox outbox,
     IServiceProvider services,
     IOptionsMonitor<UploadOptions> options,
     TimeProvider time,
     ILogger<BuildUploads> logger)
 {
     public const string SubjectType = "build-upload";
-    public const string UploadedMessageType = "build-upload.uploaded";
 
     public bool Enabled => services.GetService<IQuarantineStore>() is not null;
 
@@ -107,6 +103,7 @@ public sealed partial class BuildUploads(
         try
         {
             upload = new BuildUpload(Guid.NewGuid(), developer.Id, titleId, os, version, fileName, size, time.GetUtcNow());
+            upload.Granted(time.GetUtcNow() + settings.GrantLifetime + BuildUpload.GrantMargin);
         }
         catch (ArgumentException ex)
         {
@@ -144,6 +141,10 @@ public sealed partial class BuildUploads(
         }
 
         var blocks = await store.UncommittedBlocksAsync(upload.BlobName, cancellationToken).ConfigureAwait(false);
+
+        // Saved before the grant exists, so the record never says the blob is frozen while a grant is live.
+        upload.Granted(time.GetUtcNow() + settings.GrantLifetime + BuildUpload.GrantMargin);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         var target = await store.GrantWriteAsync(upload.BlobName, settings.GrantLifetime, cancellationToken).ConfigureAwait(false);
         return Status(upload, settings, [.. Complete(upload, settings, blocks)], target);
     }
@@ -185,7 +186,6 @@ public sealed partial class BuildUploads(
 
                 upload.MarkUploaded(now);
                 await ledger.AppendAsync(Entry(upload, "build-upload.state", UploadState.Pending, $"{count} blocks committed", $"account:{accountId:D}"), ct).ConfigureAwait(false);
-                outbox.Add(UploadedMessageType, JsonSerializer.Serialize(new Uploaded(upload.Id)), Correlation(upload));
             },
             cancellationToken).ConfigureAwait(false);
         if (upload.State == UploadState.Rejected)
@@ -205,7 +205,7 @@ public sealed partial class BuildUploads(
         }
 
         var cutoff = time.GetUtcNow() - options.CurrentValue.AbandonAfter;
-        var stale = await db.BuildUploads.Where(u => u.State == UploadState.Pending && u.UpdatedAt < cutoff).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var stale = await db.BuildUploads.Where(u => u.State == UploadState.Pending && u.CreatedAt < cutoff).ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var upload in stale)
         {
             await RejectAsync(upload, "The upload wasn't finished in time.", "system", cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -281,8 +281,6 @@ public sealed partial class BuildUploads(
         new(upload.Id, upload.State, upload.RejectReason, upload.DeclaredSize, settings.BlockSize, BlockIds.CountFor(upload.DeclaredSize, settings.BlockSize), uploaded, target);
 
     private static string Gib(long bytes) => $"{bytes / (1024 * 1024 * 1024)} GiB";
-
-    public sealed record Uploaded(Guid UploadId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Build upload {UploadId} rejected: {Reason}.")]
     private static partial void LogRejected(ILogger logger, Guid uploadId, string reason);

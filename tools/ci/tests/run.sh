@@ -37,6 +37,16 @@ expect 1 check-placeholders.sh "$fixtures/placeholders/stale-yes"
 expect 1 check-placeholders.sh "$fixtures/placeholders/premature"
 expect 1 check-placeholders.sh "$fixtures/placeholders/bad-value"
 
+expect 0 tf-guard.sh "$fixtures/tf-guard/good"
+expect 1 tf-guard.sh "$fixtures/tf-guard/bad-telemetry"
+expect 1 tf-guard.sh "$fixtures/tf-guard/bad-password"
+expect 1 tf-guard.sh "$fixtures/tf-guard/bad-range"
+expect 1 tf-guard.sh "$fixtures/tf-guard/bad-generate"
+
+expect 0 tf-lock-check.sh "$fixtures/tf-lock/good"
+expect 1 tf-lock-check.sh "$fixtures/tf-lock/one-platform"
+expect 1 tf-lock-check.sh "$fixtures/tf-lock/missing"
+
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures fixture case(s) failed"
   exit 1

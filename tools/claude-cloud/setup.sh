@@ -45,9 +45,10 @@
 #   the pull and stops it again. In each session, the SessionStart hook in
 #   .claude/settings.json (tools/claude-cloud/session-start.sh) starts it.
 #   Both steps need the repo on disk; without it they are skipped.
-#
-# Phase 0 additions still to come (docs/plans/phase-0.md):
-# - PR 8a: Terraform from the HashiCorp apt repository (ADR 0012).
+# - Terraform, at the exact version ADR 0012 pins, from releases.hashicorp.com
+#   (in the default allow list), checked against a pinned SHA-256. Change the
+#   version and hash together. Best effort: the Terraform CI workflow runs the same checks. Sessions
+#   validate and lint only; nothing is planned or applied from a session.
 
 set -euo pipefail
 
@@ -88,6 +89,18 @@ dotnet --list-sdks
 if ! command -v shellcheck >/dev/null 2>&1; then
   { apt-get update -qq && apt-get install -y -qq shellcheck; } \
     || echo "warning: shellcheck not installed; the repo-checks CI job still runs it"
+fi
+
+TERRAFORM_VERSION=1.16.4
+# sha256 of terraform_1.16.4_linux_amd64.zip, from HashiCorp's SHA256SUMS.
+TERRAFORM_SHA256=dc94af0eef1147718ad7c8daea792ed199e3e0492eec180d0adafa2a65a879df
+if ! terraform version 2>/dev/null | grep -qx "Terraform v$TERRAFORM_VERSION"; then
+  {
+    curl -fsSL -o /tmp/terraform.zip "https://releases.hashicorp.com/terraform/$TERRAFORM_VERSION/terraform_${TERRAFORM_VERSION}_linux_amd64.zip" \
+      && echo "$TERRAFORM_SHA256  /tmp/terraform.zip" | sha256sum -c --quiet \
+      && unzip -oq /tmp/terraform.zip terraform -d /usr/local/bin \
+      && rm -f /tmp/terraform.zip
+  } || echo "warning: Terraform $TERRAFORM_VERSION not installed; the Terraform CI workflow still checks infra/"
 fi
 
 compose_file="$repo_dir/tools/regtest/compose.yml"

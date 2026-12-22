@@ -32,6 +32,9 @@ internal static class QueueColumns
         // What the claim query and the lease sweep scan.
         entity.HasIndex(r => new { r.RunAfter, r.Id }).HasFilter("status = 'Pending'").HasDatabaseName($"ix_{table}_pending");
         entity.HasIndex(r => r.LockedUntil).HasFilter("status = 'Running'").HasDatabaseName($"ix_{table}_running");
+
+        // What queue_cleanup() scans (#135, AddQueueCleanup migration).
+        entity.HasIndex(r => r.CompletedAt).HasFilter("status IN ('Succeeded', 'Dead')").HasDatabaseName($"ix_{table}_completed");
     }
 }
 

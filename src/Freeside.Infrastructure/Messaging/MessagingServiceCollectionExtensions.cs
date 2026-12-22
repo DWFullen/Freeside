@@ -27,7 +27,8 @@ public static class MessagingServiceCollectionExtensions
 
     /// <summary>
     /// Adds the job runner, inbox processor and outbox dispatcher as hosted services (the worker
-    /// only). Each queue is polled only if handlers for it are registered.
+    /// only), and the hourly queue cleanup (#135). Each queue is polled only if handlers for it are
+    /// registered.
     /// </summary>
     public static IServiceCollection AddFreesideQueueProcessors(this IServiceCollection services)
     {
@@ -36,6 +37,9 @@ public static class MessagingServiceCollectionExtensions
         services.AddHostedService<JobRunner>();
         services.AddHostedService<InboxProcessor>();
         services.AddHostedService<OutboxDispatcher>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<QueueCleanup>();
+        services.AddHostedService<QueueCleanupService>();
         return services;
     }
 }

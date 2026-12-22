@@ -1,3 +1,4 @@
+using Freeside.Infrastructure.Observability;
 using System.Text;
 using Freeside.Core.Messaging;
 using Freeside.Infrastructure.Payments.Btcpay;
@@ -41,6 +42,7 @@ internal static partial class BtcpayWebhookEndpoint
         if (body is null)
         {
             LogRejected(logger, storeId, "body over the size limit");
+            PaymentMetrics.WebhookRejected(BtcpayWebhook.InboxSource, "too-large");
             return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
@@ -50,6 +52,7 @@ internal static partial class BtcpayWebhookEndpoint
         {
             // Not retried by BTCPay (it retries only 5xx, 408, 429 and network errors).
             LogRejected(logger, storeId, secret is null ? "unknown store or no secret" : "bad signature");
+            PaymentMetrics.WebhookRejected(BtcpayWebhook.InboxSource, secret is null ? "unknown-store" : "bad-signature");
             return Results.Unauthorized();
         }
 
@@ -60,6 +63,7 @@ internal static partial class BtcpayWebhookEndpoint
             || (envelope.StoreId is not null && envelope.StoreId != storeId))
         {
             LogRejected(logger, storeId, "not a webhook event for this store");
+            PaymentMetrics.WebhookRejected(BtcpayWebhook.InboxSource, "malformed");
             return Results.BadRequest();
         }
 
@@ -80,6 +84,7 @@ internal static partial class BtcpayWebhookEndpoint
         if (string.IsNullOrEmpty(envelope.InvoiceId))
         {
             LogRejected(logger, storeId, "invoice event without an invoice ID");
+            PaymentMetrics.WebhookRejected(BtcpayWebhook.InboxSource, "no-invoice");
             return Results.BadRequest();
         }
 

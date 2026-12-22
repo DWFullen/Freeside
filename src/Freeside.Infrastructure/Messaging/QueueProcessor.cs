@@ -59,6 +59,7 @@ internal abstract class QueueProcessor<THandler>(
             {
                 foreach (var id in await store.SweepAsync(queue, stoppingToken).ConfigureAwait(false))
                 {
+                    Observability.PaymentMetrics.QueueDead(queue.Name);
                     QueueLog.LeaseExpiredDead(logger, queue.Name, id);
                 }
 
@@ -103,6 +104,11 @@ internal abstract class QueueProcessor<THandler>(
     private async Task<bool> ProcessAsync(string worker, ClaimedItem claimed, WorkQueueOptions settings, CancellationToken stoppingToken)
     {
         var item = claimed.Item;
+        if (item.Attempt == 1)
+        {
+            Observability.PaymentMetrics.QueueLag(queue.Name, claimed.WaitedMs);
+        }
+
         using var logScope = logger.BeginScope(new Dictionary<string, object?> { ["CorrelationId"] = item.CorrelationId, ["WorkItemId"] = item.Id });
         await using var scope = scopes.CreateAsyncScope();
         var handler = scope.ServiceProvider.GetServices<THandler>().First(h => KeyOf(h) == claimed.HandlerKey);
@@ -124,6 +130,7 @@ internal abstract class QueueProcessor<THandler>(
             switch (outcome)
             {
                 case FailureOutcome.Dead:
+                    Observability.PaymentMetrics.QueueDead(queue.Name);
                     QueueLog.Dead(logger, queue.Name, item.Id, item.Type, item.Attempt, ex);
                     break;
                 case FailureOutcome.Retry:

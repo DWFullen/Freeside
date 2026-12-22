@@ -87,7 +87,9 @@ internal sealed class BtcpayNetworkGuard(
         try
         {
             var client = clients.Create();
-            if (!(await client.GetHealth(cancellationToken).ConfigureAwait(false)).Synchronized)
+            var synchronized = (await client.GetHealth(cancellationToken).ConfigureAwait(false)).Synchronized;
+            await RecordSyncAsync(client, synchronized, cancellationToken).ConfigureAwait(false);
+            if (!synchronized)
             {
                 return (Outcome.Unverified, "BTCPay isn't synchronized");
             }
@@ -132,6 +134,26 @@ internal sealed class BtcpayNetworkGuard(
         {
             return (Outcome.Unverified, "BTCPay didn't answer in time");
         }
+    }
+
+    /// <summary>Node sync for the metrics (#121). Best effort: a failure here never changes the check.</summary>
+    private static async Task RecordSyncAsync(BTCPayServerClient client, bool synchronized, CancellationToken cancellationToken)
+    {
+        long? syncHeight = null;
+        long? chainHeight = null;
+        try
+        {
+            var status = (await client.GetServerInfo(cancellationToken).ConfigureAwait(false)).SyncStatus?
+                .OfType<ServerInfoSyncStatusData>().FirstOrDefault();
+            syncHeight = status?.SyncHeight;
+            chainHeight = status?.ChainHeight;
+        }
+        catch (Exception ex) when (ex is GreenfieldAPIException or HttpRequestException)
+        {
+            // Heights stay unknown; the synchronized flag from GetHealth is still recorded.
+        }
+
+        Observability.PaymentMetrics.Node(synchronized, syncHeight, chainHeight);
     }
 
     private void Record(Outcome outcome, string detail)

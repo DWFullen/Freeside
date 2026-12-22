@@ -54,6 +54,7 @@ public sealed class PaymentService(
                     ct).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
+        Observability.PaymentMetrics.InvoiceCreated(route.Rail.Id);
         return invoice;
     }
 
@@ -73,6 +74,7 @@ public sealed class PaymentService(
 
         var snapshot = await Rail(invoice.Rail).GetAsync(invoice, cancellationToken).ConfigureAwait(false);
         PaymentDecision? decision = null;
+        TimeSpan? sinceFirstSeen = null;
         try
         {
             await unitOfWork.ExecuteAsync(
@@ -81,9 +83,22 @@ public sealed class PaymentService(
                     var record = await LockAsync(invoice, ct).ConfigureAwait(false);
                     var conditions = snapshot.Conditions | (record.CancelRequested ? RailInvoiceConditions.CancelledByUs : RailInvoiceConditions.None);
                     decision = PaymentStateMachine.Decide(record.State, snapshot with { Conditions = conditions });
+                    sinceFirstSeen = decision.Changed && decision.Target is PaymentState.Paid or PaymentState.PaidLate
+                        ? await SinceFirstSeenAsync(record, ct).ConfigureAwait(false)
+                        : null;
                     await ApplyAsync(record, decision, source, sourceEventId, ct).ConfigureAwait(false);
                 },
                 cancellationToken).ConfigureAwait(false);
+
+            // After the commit, so a rolled-back move is never counted.
+            if (decision is { Changed: true })
+            {
+                Observability.PaymentMetrics.InvoiceState(invoice.Rail, decision.Target);
+                if (sinceFirstSeen is { } elapsed)
+                {
+                    Observability.PaymentMetrics.PaymentToEntitlement(invoice.Rail, elapsed);
+                }
+            }
         }
         catch (DuplicateLedgerEntryException)
         {
@@ -164,6 +179,23 @@ public sealed class PaymentService(
         {
             await observer.OnPaymentChangedAsync(change, ct).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// How long since the platform first saw money for this invoice, from its ledger: the move to
+    /// PaymentSeen or Confirming. Null when it went straight to Paid (Lightning), where the only
+    /// wait is the webhook's, which the queue-lag metric already covers.
+    /// </summary>
+    private async Task<TimeSpan?> SinceFirstSeenAsync(RailInvoiceRecord record, CancellationToken ct)
+    {
+        var subject = $"{record.Rail}:{record.ExternalId}";
+        string[] seen = [nameof(PaymentState.PaymentSeen), nameof(PaymentState.Confirming)];
+        var first = await db.LedgerEntries.AsNoTracking()
+            .Where(e => e.SubjectType == SubjectType && e.SubjectId == subject && e.EntryType == "payment.state" && seen.Contains(e.NextState))
+            .OrderBy(e => e.OccurredAt)
+            .Select(e => (DateTimeOffset?)e.OccurredAt)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return first is { } at ? time.GetUtcNow() - at : null;
     }
 
     private async Task<RailInvoiceRecord> LockAsync(RailInvoiceRef invoice, CancellationToken ct)

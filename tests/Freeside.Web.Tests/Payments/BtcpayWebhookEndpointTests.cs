@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Freeside.Core.Messaging;
+using Freeside.Infrastructure.Observability;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -149,6 +151,45 @@ public sealed class BtcpayWebhookEndpointTests : IAsyncDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Empty(_inbox.Calls);
+    }
+
+    [Fact]
+    public async Task Each_rejection_is_counted_by_reason_for_the_verification_failure_alert()
+    {
+        var reasons = new ConcurrentQueue<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == PaymentMetrics.MeterName && instrument.Name == PaymentMetrics.WebhookRejectedName)
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+        {
+            var source = "";
+            var reason = "";
+            foreach (var tag in tags)
+            {
+                (source, reason) = tag.Key switch
+                {
+                    "source" => ((string)tag.Value!, reason),
+                    "reason" => (source, (string)tag.Value!),
+                    _ => (source, reason),
+                };
+            }
+
+            reasons.Enqueue($"{source}/{reason}");
+        });
+        listener.Start();
+
+        using (await PostAsync(_store, Body("paid-07-InvoiceSettled"), "sha256=00")) { }
+        using (await PostAsync("unknown-store", Body("paid-07-InvoiceSettled"), Signature("paid-07-InvoiceSettled"))) { }
+        var big = new byte[1_000_001];
+        using (await PostAsync(_store, big, Sign(big))) { }
+        using (await PostAsync(_store, Body("paid-07-InvoiceSettled"), Signature("paid-07-InvoiceSettled"))) { }
+
+        Assert.Equal(["btcpay/bad-signature", "btcpay/too-large", "btcpay/unknown-store"], reasons.Order());
     }
 
     [Fact]

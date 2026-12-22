@@ -2013,6 +2013,10 @@ namespace Freeside.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_inbox_messages");
 
+                    b.HasIndex("CompletedAt")
+                        .HasDatabaseName("ix_inbox_messages_completed")
+                        .HasFilter("status IN ('Succeeded', 'Dead')");
+
                     b.HasIndex("LockedUntil")
                         .HasDatabaseName("ix_inbox_messages_running")
                         .HasFilter("status = 'Running'");
@@ -2116,6 +2120,10 @@ namespace Freeside.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_jobs");
 
+                    b.HasIndex("CompletedAt")
+                        .HasDatabaseName("ix_jobs_completed")
+                        .HasFilter("status IN ('Succeeded', 'Dead')");
+
                     b.HasIndex("DedupeKey")
                         .IsUnique()
                         .HasDatabaseName("ux_jobs_dedupe_key");
@@ -2211,6 +2219,10 @@ namespace Freeside.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_outbox_messages");
+
+                    b.HasIndex("CompletedAt")
+                        .HasDatabaseName("ix_outbox_messages_completed")
+                        .HasFilter("status IN ('Succeeded', 'Dead')");
 
                     b.HasIndex("LockedUntil")
                         .HasDatabaseName("ix_outbox_messages_running")

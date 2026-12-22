@@ -131,7 +131,7 @@ Both hosts export OpenTelemetry metrics to Application Insights when `APPLICATIO
 
 ### Database and migrations
 
-- **Roles:** before the first migration, a database admin runs [`bootstrap-roles.sql`](src/Freeside.Infrastructure/Database/bootstrap-roles.sql) once. It creates the group roles `freeside_migrator` (applies migrations, owns the tables) and `freeside_app` (what the hosts run as). Login roles are made members of these groups.
+- **Roles:** before the first migration, a database admin runs [`bootstrap-roles.sql`](src/Freeside.Infrastructure/Database/bootstrap-roles.sql) once. It creates the group roles `freeside_migrator` (applies migrations, owns the tables), `freeside_app` (what the hosts run as) and `freeside_queue_cleanup` (owns the queue cleanup function; nobody logs in as it). Login roles are made members of these groups.
 - **Adding a migration:** `dotnet ef migrations add <Name> --project src/Freeside.Infrastructure --output-dir Migrations`. The hosts never apply migrations at startup. Apply them with `dotnet ef database update --project src/Freeside.Infrastructure --connection "<migrator connection string>"`, or with the worker's `migrate` command: `dotnet run --project src/Freeside.Worker -- migrate`. In Azure that command runs as the migrate job under the migrator identity, which also creates the app identities' Entra roles and their `freeside_app` memberships (`docs/runbooks/azure-first-deploy.md` step 9).
 - **Authentication** (`Database:Authentication`, no default):
   - `Password` is allowed only when `Bitcoin:Network` is `regtest`.
@@ -153,7 +153,16 @@ Three Postgres tables hold the work the Worker does in the background. No messag
 - **Claims** use `FOR UPDATE SKIP LOCKED` and a lease (`WorkQueues:Lease`, 5 minutes). A handler must finish within it. A worker claims only the types it has handlers for.
 - **Failures** retry with exponential backoff and jitter, then go to `Dead` after `WorkQueues:MaxAttempts` (10) and are logged at Error for review.
 - **Settings** (`WorkQueues`, validated at startup): `PollInterval`, `BatchSize`, `Lease`, `MaxAttempts`, `BackoffBase`, `BackoffCap`, `Concurrency`.
-- **Finished rows are kept.** The app role can't delete them; a retention job comes later ([#135](https://github.com/DWFullen/Freeside/issues/135)).
+- **Retention** (#135). The worker calls `queue_cleanup(batch)` every hour, 1,000 rows a call, until a call changes nothing. The function runs as `freeside_queue_cleanup`, the only role with `DELETE` on these tables; the app can call it but can't delete. The schedule is fixed in the function, and `Pending` or `Running` rows are never touched:
+
+  | Table | `Succeeded` | `Dead` |
+  |---|---|---|
+  | `jobs` without a dedupe key | deleted after 30 days | deleted after 90 days |
+  | `jobs` with a dedupe key | body and error cleared after 30 days, row deleted after 400 | body cleared after 90 days, row deleted after 400 |
+  | `outbox_messages` | deleted after 7 days | deleted after 90 days |
+  | `inbox_messages` | raw body cleared after 35 days, row deleted after 400 | body cleared after 90 days, row deleted after 400 |
+
+  Keeping the dedupe key for 400 days means a late replay of a webhook or a job is still a duplicate. 35 days covers a monthly reconciliation with room to spare. `Dead` rows raise an alert (see Metrics) and stay 90 days for review. Payment history itself is in the append-only ledger, which cleanup never touches.
 
 ### Payments
 

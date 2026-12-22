@@ -114,6 +114,19 @@ internal sealed class BuildConfiguration : IEntityTypeConfiguration<Build>
     }
 }
 
+internal sealed class TitleVersionConfiguration : IEntityTypeConfiguration<TitleVersion>
+{
+    public void Configure(EntityTypeBuilder<TitleVersion> entity)
+    {
+        entity.ToTable("title_versions");
+        entity.HasKey(v => new { v.TitleId, v.Version });
+        entity.Property(v => v.Version).HasMaxLength(Build.MaxVersionLength);
+        entity.Property(v => v.Changelog).HasMaxLength(TitleVersion.MaxChangelogLength);
+        entity.Property(v => v.UpdatedAt);
+        entity.HasOne<Title>().WithMany().HasForeignKey(v => v.TitleId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal static class CatalogSql
 {
     /// <summary>The <see cref="Slugs.IsValid"/> rule in SQL.</summary>

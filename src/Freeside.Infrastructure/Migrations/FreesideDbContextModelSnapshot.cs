@@ -286,6 +286,33 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Core.Catalog.TitleVersion", b =>
+                {
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("title_id");
+
+                    b.Property<string>("Version")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Changelog")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("changelog");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("TitleId", "Version")
+                        .HasName("pk_title_versions");
+
+                    b.ToTable("title_versions", (string)null);
+                });
+
             modelBuilder.Entity("Freeside.Core.Ledger.LedgerEntry", b =>
                 {
                     b.Property<long>("Id")
@@ -2133,6 +2160,16 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_titles_developers_developer_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Catalog.TitleVersion", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Title", null)
+                        .WithMany()
+                        .HasForeignKey("TitleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_title_versions_titles_title_id");
                 });
 
             modelBuilder.Entity("Freeside.Core.Orders.Entitlement", b =>

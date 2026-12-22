@@ -54,12 +54,13 @@ public static class AccountServiceCollectionExtensions
 
         services.TryAddScoped<LoginLinkService>();
         services.TryAddScoped<AccountNotices>();
+        services.TryAddScoped<AccountDeletion>();
         return services;
     }
 
     /// <summary>
     /// Email for the worker: <see cref="IEmailSender"/> over SMTP and the outbox handler that sends
-    /// login links. Requires <c>AddFreesideQueueProcessors</c> and <c>AddFreesideDataProtection</c>.
+    /// login links, and the daily privacy retention pass. Requires <c>AddFreesideQueueProcessors</c> and <c>AddFreesideDataProtection</c>.
     /// </summary>
     public static IServiceCollection AddFreesideEmail(this IServiceCollection services)
     {
@@ -73,6 +74,11 @@ public static class AccountServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, LoginLinkEmailHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, AccountNoticeEmailHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, Payments.RailSwitchedEmailHandler>());
+
+        // The retention schedule's database part (#127, privacy.md §3), daily.
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped<PrivacyRetention>();
+        services.AddHostedService<PrivacyRetentionService>();
         return services;
     }
 }

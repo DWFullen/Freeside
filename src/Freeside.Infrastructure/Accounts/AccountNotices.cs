@@ -23,6 +23,12 @@ public enum AccountEvent
     EmailRemoved = 4,
 
     EmailAdded = 5,
+
+    /// <summary>Carries the deletion link for an account without a passkey (#127).</summary>
+    DeletionRequested = 6,
+
+    /// <summary>Sent to the old address as the account is deleted.</summary>
+    AccountDeleted = 7,
 }
 
 /// <summary>
@@ -40,14 +46,18 @@ public sealed class AccountNotices(IOutbox outbox, IUnitOfWork unitOfWork, IData
     internal static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
 
     /// <summary>Queues a notice to <paramref name="to"/>; does nothing when the account has no email.</summary>
-    public async Task NotifyAsync(string? to, AccountEvent kind, CancellationToken cancellationToken = default)
+    public async Task NotifyAsync(string? to, AccountEvent kind, CancellationToken cancellationToken = default) =>
+        await NotifyAsync(to, kind, link: null, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>As above, with <paramref name="link"/> in place of the account page (the deletion link).</summary>
+    public async Task NotifyAsync(string? to, AccountEvent kind, Uri? link, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(to))
         {
             return;
         }
 
-        var content = new Notice(to, kind, time.GetUtcNow(), new Uri(options.Value.GetPublicOrigin(), "/account").AbsoluteUri);
+        var content = new Notice(to, kind, time.GetUtcNow(), (link ?? new Uri(options.Value.GetPublicOrigin(), "/account")).AbsoluteUri);
         var sealedContent = dataProtection.CreateProtector(Purpose).ToTimeLimitedDataProtector()
             .Protect(JsonSerializer.Serialize(content), Lifetime);
         await unitOfWork.ExecuteAsync(
@@ -79,6 +89,26 @@ public sealed class AccountNotices(IOutbox outbox, IUnitOfWork unitOfWork, IData
     internal static EmailMessage ToMessage(Notice notice)
     {
         var when = notice.At.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+        if (notice.Kind == AccountEvent.DeletionRequested)
+        {
+            return new EmailMessage(notice.To, "Confirm deleting your Freeside account", $"""
+                Someone asked to delete your Freeside account at {when}. To go ahead, open this link while signed in, within 30 minutes:
+
+                {notice.AccountPage}
+
+                Deleting removes this address and every way to sign in. If you didn't ask for this, ignore this email; nothing changes.
+                """);
+        }
+
+        if (notice.Kind == AccountEvent.AccountDeleted)
+        {
+            return new EmailMessage(notice.To, "Your Freeside account was deleted", $"""
+                Your Freeside account was deleted at {when}. This address, your passkeys and your sign-in links are gone, and this is the last email we'll send here.
+
+                The library export and signed receipts you saved still prove your purchases.
+                """);
+        }
+
         var (subject, what) = notice.Kind switch
         {
             AccountEvent.SignedInWithPasskey => ("New sign-in to your Freeside account", $"Your Freeside account was signed in to with a passkey at {when}."),

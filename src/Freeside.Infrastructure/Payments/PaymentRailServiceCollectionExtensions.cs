@@ -14,13 +14,26 @@ namespace Freeside.Infrastructure.Payments;
 
 public static class PaymentRailServiceCollectionExtensions
 {
+    /// <summary>The read-only BTCPay connection check (#38), for <c>Freeside.Worker check-btcpay</c>. Requires <c>AddBitcoinNetwork</c>.</summary>
+    public static IServiceCollection AddBtcpayConnectionCheck(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddBtcpayClient();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton(provider => new BtcpayConnectionCheck(
+            provider.GetRequiredService<BtcpayClientFactory>(),
+            provider.GetRequiredService<IOptions<BtcpayOptions>>(),
+            provider.GetRequiredService<IOptions<Freeside.Core.Bitcoin.BitcoinOptions>>(),
+            provider.GetRequiredService<TimeProvider>()));
+        return services;
+    }
+
     /// <summary>
-    /// Registers <see cref="PaymentService"/>, <see cref="OrderService"/> (as its payment observer) and the BTCPay rail: its options, HTTP client, webhook
-    /// inbox handler and network check. Without <c>Btcpay:BaseUrl</c> the rail is registered but held
-    /// off, so the selector skips it (project.md P8, ADR 0013). Requires <c>AddBitcoinNetwork</c>,
-    /// <c>AddFreesidePayments</c>, <c>AddFreesideDatabase</c> and <c>AddFreesideMessaging</c>.
+    /// The <c>Btcpay</c> options and the Greenfield client factory on its own HTTP client: through
+    /// the Tor sidecar when <c>Btcpay:SocksProxy</c> is set, with request logging off. Used by the
+    /// rails and by the connection check (#38).
     /// </summary>
-    public static IServiceCollection AddFreesidePaymentRails(this IServiceCollection services)
+    public static IServiceCollection AddBtcpayClient(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
@@ -49,6 +62,20 @@ public static class PaymentRailServiceCollectionExtensions
             .RemoveAllLoggers();
 
         services.TryAddSingleton<BtcpayClientFactory>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers <see cref="PaymentService"/>, <see cref="OrderService"/> (as its payment observer) and the BTCPay rail: its options, HTTP client, webhook
+    /// inbox handler and network check. Without <c>Btcpay:BaseUrl</c> the rail is registered but held
+    /// off, so the selector skips it (project.md P8, ADR 0013). Requires <c>AddBitcoinNetwork</c>,
+    /// <c>AddFreesidePayments</c>, <c>AddFreesideDatabase</c> and <c>AddFreesideMessaging</c>.
+    /// </summary>
+    public static IServiceCollection AddFreesidePaymentRails(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddBtcpayClient();
         services.TryAddScoped<PaymentService>();
         services.TryAddScoped<CheckoutRails>();
         services.AddHostedService<RailHealthRecorder>();

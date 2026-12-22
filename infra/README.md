@@ -78,6 +78,7 @@ turns it back on.
 | `OPERATOR_ENTRA_GROUP_ID` | Postgres Entra administrator | The operator, once |
 | `OPERATOR_IP_RANGES` | App Key Vault firewall (JSON list) | The operator, only while setting secret values, then cleared |
 | `APP_SECRETS_READY_<ENV>` | Which app Key Vault secrets are wired into the apps (JSON list) | The operator, after setting each secret's value |
+| `BTCPAY_PLATFORM_STORE_ID_<ENV>` | The platform store's BTCPay ID. Used only once `btcpay-base-url` and `btcpay-api-key` are ready | The operator ([BTCPay runbook](../docs/runbooks/btcpay-start9-setup.md) step 4) |
 | `APP_IMAGES_<ENV>` | `{"web","worker","tor"}` image references by digest | The image build (PR 10) |
 
 Until `APP_IMAGES_<ENV>` is set, an environment has its network, data,

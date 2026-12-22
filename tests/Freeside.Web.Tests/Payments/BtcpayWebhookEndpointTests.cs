@@ -141,6 +141,17 @@ public sealed class BtcpayWebhookEndpointTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_BTCPay_test_delivery_is_acknowledged_and_not_stored()
+    {
+        var body = Encoding.UTF8.GetBytes($$"""{"deliveryId":"d-2","type":"InvoiceSettled","storeId":"{{_store}}","invoiceId":"__test__abc"}""");
+
+        using var response = await PostAsync(_store, body, Sign(body));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(_inbox.Calls);
+    }
+
+    [Fact]
     public async Task A_body_over_the_limit_is_refused()
     {
         var body = new byte[1_000_001];

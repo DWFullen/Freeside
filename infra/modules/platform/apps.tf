@@ -40,6 +40,10 @@ locals {
   bitcoin_network = var.environment == "prod" ? "mainnet" : "signet"
   r2_ready        = contains(var.secrets_ready, "r2-access-key-id") && contains(var.secrets_ready, "r2-secret-access-key")
 
+  # The platform's own BTCPay store (fallback revenue store) is configured only
+  # with the node's URL and API key in place (docs/runbooks/btcpay-start9-setup.md).
+  btcpay_store_ready = var.btcpay_platform_store_id != "" && contains(var.secrets_ready, "btcpay-base-url") && contains(var.secrets_ready, "btcpay-api-key")
+
   # Each app connects to Postgres as its own Entra principal, named after its
   # identity; the migration job (PR 10) creates those roles.
   common_settings = merge({
@@ -58,6 +62,7 @@ locals {
     # R2 turns on only once both read-credential secrets exist; until then
     # downloads fail closed.
     { for k, v in { Artifacts__Adapter = "R2" } : k => v if local.r2_ready },
+    { for k, v in { Btcpay__Stores__0__StoreId = var.btcpay_platform_store_id } : k => v if local.btcpay_store_ready },
   { for i, id in var.operator_account_ids : "Operators__AccountIds__${i}" => id }, var.app_settings)
 
   app_settings = {

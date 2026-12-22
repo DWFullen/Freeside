@@ -48,3 +48,9 @@ variable "cloudflare_account_id" {
   description = "PLACEHOLDER(cloudflare-account-id): the Cloudflare account ID (variable CLOUDFLARE_ACCOUNT_ID). The API token comes from CLOUDFLARE_API_TOKEN, never a variable."
   type        = string
 }
+
+variable "btcpay_platform_store_id" {
+  description = "PLACEHOLDER(btcpay-platform-store-id): the platform store's BTCPay ID (variable BTCPAY_PLATFORM_STORE_ID_<ENV>)."
+  type        = string
+  default     = ""
+}

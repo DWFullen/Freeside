@@ -7,7 +7,11 @@ namespace Freeside.Infrastructure.Library;
 public sealed record LibraryBuild(Guid Id, BuildOs Os, string Version, string FileName, long SizeBytes, string Sha256, DateTimeOffset CreatedAt, bool HasManifest = false);
 
 /// <summary>An owned title. <see cref="Frozen"/>: owned, but downloads wait for a review or refund to finish.</summary>
-public sealed record LibraryTitle(Guid TitleId, string Name, string DeveloperName, bool Frozen, IReadOnlyList<LibraryBuild> Builds, Guid? PurchaseId = null);
+public sealed record LibraryTitle(Guid TitleId, string Name, string DeveloperName, bool Frozen, IReadOnlyList<LibraryBuild> Builds, Guid? PurchaseId = null)
+{
+    /// <summary>Builds blocked as malware (ADR 0016): not downloadable, listed so owners can find and delete their copy.</summary>
+    public IReadOnlyList<LibraryBuild> Blocked { get; init; } = [];
+}
 
 /// <summary>
 /// The buyer's library (#100; project.md §3.2, §7): every title they hold an entitlement to, with
@@ -59,6 +63,11 @@ public sealed class LibraryService(FreesideDbContext db)
         var withdrawn = await Catalog.BuildRetention.WithdrawnAsync(db, [.. builds.Select(b => b.Id)], cancellationToken).ConfigureAwait(false);
         builds.RemoveAll(b => withdrawn.Contains(b.Id));
 
+        // The one exception to P3: bytes confirmed as malware (#249, ADR 0016).
+        var blockedHashes = await Operations.Takedowns.BlockedAsync(db, [.. builds.Select(b => b.ArtifactSha256).Distinct()], cancellationToken).ConfigureAwait(false);
+        var blocked = builds.Where(b => blockedHashes.Contains(b.ArtifactSha256)).ToList();
+        builds.RemoveAll(b => blockedHashes.Contains(b.ArtifactSha256));
+
         return [.. owned
             .GroupBy(o => o.TitleId)
             .Select(g => new LibraryTitle(
@@ -73,7 +82,11 @@ public sealed class LibraryService(FreesideDbContext db)
                     .Select(b => new LibraryBuild(b.Id, b.Os, b.Version, b.FileName, b.SizeBytes, b.ArtifactSha256, b.CreatedAt, b.ManifestJson != null))],
 
                 // A bought copy, for the refund link (#117). Free claims have nothing to refund.
-                g.Where(o => o.OrderId != null && o.Status == EntitlementStatus.Active).Select(o => (Guid?)o.Id).FirstOrDefault()))
+                g.Where(o => o.OrderId != null && o.Status == EntitlementStatus.Active).Select(o => (Guid?)o.Id).FirstOrDefault())
+            {
+                Blocked = [.. blocked.Where(b => b.TitleId == g.Key).OrderBy(b => b.Os).ThenByDescending(b => b.CreatedAt)
+                    .Select(b => new LibraryBuild(b.Id, b.Os, b.Version, b.FileName, b.SizeBytes, b.ArtifactSha256, b.CreatedAt))],
+            })
             .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)];
     }
 

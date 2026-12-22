@@ -2240,6 +2240,70 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Operations.ArtifactBlockRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("action");
+
+                    b.Property<string>("ArtifactSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("artifact_sha256")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid>("BuildId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("build_id");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("OperatorId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("operator_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_artifact_blocks");
+
+                    b.HasIndex("BuildId")
+                        .HasDatabaseName("ix_artifact_blocks_build_id");
+
+                    b.HasIndex("ArtifactSha256", "Id")
+                        .HasDatabaseName("ix_artifact_blocks_artifact_sha256_id");
+
+                    b.ToTable("artifact_blocks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_artifact_blocks_action", "action IN ('Placed', 'Lifted')");
+
+                            t.HasCheckConstraint("ck_artifact_blocks_code", "(action = 'Placed' AND code IN ('ConfirmedScanHit', 'ConfirmedReport')) OR (action = 'Lifted' AND code IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Operations.ReviewAnswer", b =>
                 {
                     b.Property<long>("Id")
@@ -2291,6 +2355,53 @@ namespace Freeside.Infrastructure.Migrations
                         .HasDatabaseName("ix_review_resolutions_kind_key");
 
                     b.ToTable("review_resolutions", (string)null);
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Operations.TitleHoldRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("action");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("OperatorId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("operator_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("title_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_title_holds");
+
+                    b.HasIndex("TitleId", "Id")
+                        .HasDatabaseName("ix_title_holds_title_id_id");
+
+                    b.ToTable("title_holds", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_title_holds_action", "action IN ('Placed', 'Lifted')");
+                        });
                 });
 
             modelBuilder.Entity("Freeside.Infrastructure.Operations.TitleReviewSample", b =>
@@ -3268,6 +3379,26 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_pool_alert_states_developers_developer_id");
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Operations.ArtifactBlockRecord", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Build", null)
+                        .WithMany()
+                        .HasForeignKey("BuildId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_artifact_blocks_builds_build_id");
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Operations.TitleHoldRecord", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Title", null)
+                        .WithMany()
+                        .HasForeignKey("TitleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_title_holds_titles_title_id");
                 });
 
             modelBuilder.Entity("Freeside.Infrastructure.Payouts.OnchainPayoutStore", b =>

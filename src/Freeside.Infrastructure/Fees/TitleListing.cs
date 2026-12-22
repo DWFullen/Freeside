@@ -46,6 +46,11 @@ public sealed class TitleListing(FreesideDbContext db, IUnitOfWork unitOfWork, I
             throw new ListingRefusedException("A DMCA notice holds this title off sale. See your developer dashboard to send a counter-notice.");
         }
 
+        if (await Operations.Takedowns.HeldAsync(db, titleId, cancellationToken).ConfigureAwait(false))
+        {
+            throw new ListingRefusedException("Freeside has this title off sale while it reviews a problem, and emailed you about it. It can be listed again once the review ends.");
+        }
+
         if (!await payments.ListingFeePaidAsync(titleId, cancellationToken).ConfigureAwait(false))
         {
             throw new ListingRefusedException("Pay this title's $100 listing fee first. It's credited to your fee account.");

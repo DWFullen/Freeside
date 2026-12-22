@@ -359,6 +359,12 @@ public sealed partial class DmcaNotices(
             return;
         }
 
+        // An operator hold (#249) outlasts the notice; lifting it doesn't relist either.
+        if (await Operations.Takedowns.HeldAsync(db, notice.TitleId, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var title = await db.Titles.SingleAsync(t => t.Id == notice.TitleId, ct).ConfigureAwait(false);
         var delistedByDmca = await db.LedgerEntries.AsNoTracking()
             .Where(e => e.SubjectType == "title" && e.SubjectId == title.Id.ToString() && e.EntryType == "title.status")

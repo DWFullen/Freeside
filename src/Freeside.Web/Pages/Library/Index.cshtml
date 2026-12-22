@@ -81,6 +81,18 @@
         </tbody>
       </table>
     }
+    @if (title.Blocked.Count > 0)
+    {
+      <div role="alert" data-testid="blocked">
+        <p><strong>Delete these files if you have them.</strong> Freeside confirmed they contain malware and no longer serves them. Don't run them; if you did, scan your computer with up-to-date security software.</p>
+        <ul>
+          @foreach (var build in title.Blocked)
+          {
+            <li data-testid="blocked-build">@build.FileName (@(build.Os == BuildOs.MacOS ? "macOS" : build.Os.ToString()) @build.Version), SHA-256 <code class="wrap">@build.Sha256</code></li>
+          }
+        </ul>
+      </div>
+    }
     @if (title.PurchaseId is { } purchase)
     {
       <p><a href="/library/refund/@purchase" data-testid="refund-link">Refund options</a></p>

@@ -18,6 +18,9 @@ public enum DownloadRefusal
 
     RateLimited = 3,
 
+    /// <summary>The build's bytes are blocked as confirmed malware (ADR 0016).</summary>
+    Blocked = 5,
+
     /// <summary>No artifact store is configured.</summary>
     Unavailable = 4,
 }
@@ -94,18 +97,26 @@ public sealed partial class DownloadService(
             : "claim-" + entitlementId.ToString("N");
         using var correlation = Observability.Correlation.Begin(logger, correlationId);
 
+        // The malware block (#249, ADR 0016) takes the same lock, so it can't race a download either.
         var withdrawn = false;
+        var blocked = false;
         await unitOfWork.ExecuteAsync(
             async ct =>
             {
                 await Catalog.BuildRetention.LockAsync(db, build.Id, ct).ConfigureAwait(false);
                 withdrawn = (await Catalog.BuildRetention.WithdrawnAsync(db, [build.Id], ct).ConfigureAwait(false)).Count > 0;
-                if (!withdrawn)
+                blocked = (await Operations.Takedowns.BlockedAsync(db, [build.ArtifactSha256], ct).ConfigureAwait(false)).Count > 0;
+                if (!withdrawn && !blocked)
                 {
                     db.Downloads.Add(new DownloadRecord { EntitlementId = entitlementId, BuildId = build.Id, CreatedAt = now, CorrelationId = correlationId });
                 }
             },
             cancellationToken).ConfigureAwait(false);
+        if (blocked)
+        {
+            return new(null, DownloadRefusal.Blocked);
+        }
+
         if (withdrawn)
         {
             return new(null, DownloadRefusal.NotOwned);

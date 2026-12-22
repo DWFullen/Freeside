@@ -9,4 +9,10 @@ namespace Freeside.Infrastructure.Accounts;
 public sealed class FreesideUser : IdentityUser<Guid>
 {
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>
+    /// When the account holder confirmed they are an adult (D15, #73): self-attestation, no ID
+    /// documents. Null until then; mature store pages are gated on it.
+    /// </summary>
+    public DateTimeOffset? AgeAttestedAt { get; set; }
 }

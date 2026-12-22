@@ -27,6 +27,7 @@ builder.Services.AddFreesideMessaging();
 builder.Services.AddFreesidePaymentRails();
 builder.Services.AddFreesideCheckout(builder.Configuration);
 builder.Services.AddFreesideArtifacts(builder.Configuration);
+builder.Services.AddScoped<Freeside.Web.Catalog.AgeGate>();
 builder.Services.AddFreesideUploads(builder.Configuration);
 builder.Services.AddFreesideSignedPayouts(builder.Configuration);
 builder.Services.RefuseStoreProvisioningKey();

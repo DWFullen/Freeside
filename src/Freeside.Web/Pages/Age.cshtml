@@ -1,0 +1,21 @@
+@page "/age"
+@model Freeside.Web.Pages.AgeModel
+@{
+    ViewData["Title"] = "Mature content";
+}
+<h1>Mature content</h1>
+<p>
+  Some titles are rated Mature: strong violence, language or other content for adults. To see them,
+  confirm that you are 18 or older. We don't ask for ID. If you're signed in, this is saved to your
+  account; otherwise it's saved in this browser for a year.
+</p>
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+<form method="post">
+  <input type="hidden" asp-for="ReturnUrl">
+  <label><input type="checkbox" asp-for="Confirm" value="true"> I am 18 or older</label>
+  <button type="submit">Continue</button>
+</form>
+<p><a href="/">Back to the store</a></p>

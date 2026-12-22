@@ -2,6 +2,7 @@ using Freeside.Core.Bitcoin;
 using Freeside.Core.Payments;
 using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Artifacts;
+using Freeside.Infrastructure.Catalog;
 using Freeside.Infrastructure.Database;
 using Freeside.Infrastructure.Messaging;
 using Freeside.Infrastructure.Fees;
@@ -33,6 +34,7 @@ public static class WorkerServices
         services.AddFreesideFeeAccounts(schedule: true);
         services.AddFreesideUploads(configuration, worker: true);
         services.AddFreesideArtifactPublishing(configuration);
+        services.AddFreesideCatalogMonitoring();
         services.AddHostedService<StartupLogger>();
         return services;
     }

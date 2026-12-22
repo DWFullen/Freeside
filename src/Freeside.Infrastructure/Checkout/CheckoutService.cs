@@ -16,7 +16,8 @@ namespace Freeside.Infrastructure.Checkout;
 /// <summary>What the buyer asks for at checkout.</summary>
 /// <param name="OfferCents">Pay-what-you-want only, in the floor's unit (US cents or sats).</param>
 /// <param name="AccountId">The signed-in buyer, or null for a guest, who gets a claim token.</param>
-public sealed record CheckoutRequest(string DeveloperSlug, string TitleSlug, string UsState, string Zip, long? OfferCents, Guid? AccountId);
+/// <param name="BuyerAddress">The buyer's IP address, used only for the geo lookup and never stored (#97).</param>
+public sealed record CheckoutRequest(string DeveloperSlug, string TitleSlug, string UsState, string Zip, long? OfferCents, Guid? AccountId, System.Net.IPAddress? BuyerAddress = null);
 
 /// <summary>A started checkout. <see cref="ClaimToken"/> is shown to a guest once and never stored.</summary>
 public sealed record CheckoutStarted(Guid OrderId, string? ClaimToken);
@@ -85,6 +86,15 @@ public sealed partial class CheckoutService(
         if (!UsLocations.IsState(request.UsState) || !UsLocations.IsZip(request.Zip))
         {
             throw new CheckoutRefusedException("Freeside sells only to buyers in the US for now. Enter your US state and ZIP code.");
+        }
+
+        var locator = services.GetService(typeof(Geo.IGeoLocator)) as Geo.IGeoLocator ?? new Geo.NoGeoLocator();
+        var geo = await locator.LocateAsync(request.BuyerAddress, cancellationToken).ConfigureAwait(false);
+        var geoDecision = GeoRule.Decide(request.UsState, geo);
+        if (geoDecision == GeoDecision.Refuse)
+        {
+            LogGeoRefused(logger, geo.Country!, geo.Source);
+            throw new CheckoutRefusedException("Freeside sells only to buyers in the US for now, and your connection appears to be outside the US. If you're in the US, turn off any VPN and try again.");
         }
 
         var item = await (
@@ -160,6 +170,11 @@ public sealed partial class CheckoutService(
         var (order, lines) = Order.Create(
             Guid.NewGuid(), item.Developer.Id, holder, [(item.Title.Id, quote)], fees.CurrentValue.RevenueShareBps,
             reserveFee, request.UsState, request.Zip, correlationId, time.GetUtcNow());
+        order.RecordGeoEvidence(geo);
+        if (geoDecision == GeoDecision.AcceptStateDiffers)
+        {
+            LogStateDiffers(logger, order.Id, request.UsState, geo.Region!);
+        }
         try
         {
             await orders.CreateAsync(
@@ -225,6 +240,12 @@ public sealed partial class CheckoutService(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Checkout refused: the rate source failed.")]
     private static partial void LogNoRate(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Checkout refused: the buyer's address maps to {Country} ({Source}).")]
+    private static partial void LogGeoRefused(ILogger logger, string country, string source);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Order {OrderId}: declared state {Declared}, address maps to {Located}. Accepted; recorded for tax review.")]
+    private static partial void LogStateDiffers(ILogger logger, Guid orderId, string declared, string located);
 }
 
 /// <summary>Guest claim tokens (AGENTS.md §5.1): 256 bits, stored only as their SHA-256.</summary>

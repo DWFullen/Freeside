@@ -48,7 +48,7 @@ Rules (`docs/plans/phase-0.md`, ADR 0012, ADR 0013):
 | id | What is needed | Notes | In code |
 |---|---|---|---|
 | `rate-source` | Choice of exchange-rate source(s) (Q10) | `AGENTS.md` §4.3: record the source, alert on failure, never fall back silently | no |
-| `geoip` | IP geolocation provider and licence | P5 geo evidence | no |
+| `geoip` | IP geolocation provider and licence | P5 geo evidence | yes |
 | `sanctions-screening` | OFAC screening source or provider | Developer onboarding (`project.md` §5) | no |
 | `csam-hash-matching` | Known-CSAM hash-matching vendor and access | Title curation (`project.md` §5, §6) | no |
 | `receipt-signing-key` | Key type and custody for signed receipts (Q11) | `project.md` §7 | no |

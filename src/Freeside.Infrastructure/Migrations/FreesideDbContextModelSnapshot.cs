@@ -732,6 +732,22 @@ namespace Freeside.Infrastructure.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("fee_reservation");
 
+                    b.Property<string>("GeoCountry")
+                        .HasMaxLength(2)
+                        .HasColumnType("character(2)")
+                        .HasColumnName("geo_country")
+                        .IsFixedLength();
+
+                    b.Property<string>("GeoRegion")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("geo_region");
+
+                    b.Property<string>("GeoSource")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("geo_source");
+
                     b.Property<string>("HolderId")
                         .IsRequired()
                         .HasMaxLength(64)

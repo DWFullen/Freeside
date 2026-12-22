@@ -2359,6 +2359,43 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Payments.RailBreakerRecord", b =>
+                {
+                    b.Property<string>("Rail")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("rail");
+
+                    b.Property<int>("FailedTrials")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_trials");
+
+                    b.Property<long>("Generation")
+                        .HasColumnType("bigint")
+                        .HasColumnName("generation");
+
+                    b.Property<DateTimeOffset?>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Rail")
+                        .HasName("pk_rail_breakers");
+
+                    b.ToTable("rail_breakers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rail_breakers_counts", "failed_trials >= 0 AND generation >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Payments.RailInvoiceRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -2466,6 +2503,28 @@ namespace Freeside.Infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_rail_invoices_state", "state IN ('AwaitingPayment', 'PaymentSeen', 'Confirming', 'Paid', 'PaidLate', 'ExpiredUnderpaid', 'Expired', 'Invalid', 'Cancelled')");
                         });
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Payments.RailRejectionRecord", b =>
+                {
+                    b.Property<string>("DeveloperId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("developer_id");
+
+                    b.Property<string>("Rail")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("rail");
+
+                    b.Property<DateTimeOffset>("Until")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("until");
+
+                    b.HasKey("DeveloperId", "Rail")
+                        .HasName("pk_rail_rejections");
+
+                    b.ToTable("rail_rejections", (string)null);
                 });
 
             modelBuilder.Entity("Freeside.Infrastructure.Payments.ReconciliationDrift", b =>

@@ -179,4 +179,46 @@ public sealed class RailHealthTests
         Assert.StartsWith("3 failures in a row", transitions[0].Reason, StringComparison.Ordinal);
         Assert.Empty(_health.DrainTransitions());
     }
+
+    [Fact]
+    public void Adopting_a_shared_breaker_records_no_transition_and_is_skipped_when_already_adopted()
+    {
+        _health.Adopt(RailId.Strike, new SharedBreaker(_clock.GetUtcNow(), 2, 5));
+
+        Assert.Equal(BreakerState.Open, _health.GetState(RailId.Strike));
+        Assert.Equal(TimeSpan.FromMinutes(4), _health.CooldownOf(RailId.Strike));
+        Assert.Equal(5, _health.GenerationOf(RailId.Strike));
+        Assert.Empty(_health.DrainTransitions());
+
+        _health.Adopt(RailId.Strike, new SharedBreaker(null, 0, 5));
+        Assert.Equal(BreakerState.Open, _health.GetState(RailId.Strike));
+        _health.Adopt(RailId.Strike, new SharedBreaker(null, 0, 6));
+        Assert.Equal(BreakerState.Closed, _health.GetState(RailId.Strike));
+    }
+
+    [Fact]
+    public void A_transition_carries_the_generation_it_was_made_from()
+    {
+        _health.Adopt(RailId.Strike, new SharedBreaker(null, 0, 3));
+        _health.RecordFailure(RailId.Strike, RailFailureKind.Authentication);
+
+        var transition = Assert.Single(_health.DrainTransitions());
+        Assert.Equal(3, transition.Generation);
+        Assert.Equal(_clock.GetUtcNow(), transition.OpenedAt);
+    }
+
+    [Fact]
+    public void Rejections_are_drained_once_and_adopting_keeps_the_later_expiry()
+    {
+        _health.RejectAccount("dev-1", RailId.Strike);
+        var drained = Assert.Single(_health.DrainRejections());
+        Assert.Empty(_health.DrainRejections());
+
+        _health.AdoptRejection(drained with { Until = drained.Until - TimeSpan.FromMinutes(30) });
+        _clock.Advance(TimeSpan.FromMinutes(45));
+        Assert.True(_health.IsRejected("dev-1", RailId.Strike));
+
+        _health.AdoptRejection(new AccountRejection("dev-2", RailId.Strike, _clock.GetUtcNow() + TimeSpan.FromMinutes(1)));
+        Assert.True(_health.IsRejected("dev-2", RailId.Strike));
+    }
 }

@@ -59,6 +59,8 @@ public sealed class CheckoutRailsTests(PostgresFixture postgres) : IAsyncLifetim
             p.GetServices<IPaymentRail>(), [], _clock, NullLogger<PaymentService>.Instance));
         services.AddFreesideMessaging();
         services.AddScoped<CheckoutRails>();
+        services.AddScoped(p => new SharedRailHealth(
+            p.GetRequiredService<FreesideDbContext>(), p.GetRequiredService<IUnitOfWork>(), p.GetRequiredService<ILedgerWriter>(), _clock));
         services.AddSingleton<RailHealthRecorder>();
         _services = services.BuildServiceProvider(validateScopes: true);
         return ValueTask.CompletedTask;
@@ -257,6 +259,8 @@ public sealed class CheckoutRailsTests(PostgresFixture postgres) : IAsyncLifetim
             await CheckoutAsync(Developer());
         }
 
+        // Other tests in this database share the 'strike' row; start it closed.
+        await PostgresFixture.ExecuteAsync(postgres.SuperuserConnectionString, "DELETE FROM rail_breakers WHERE rail = 'strike'");
         var before = await PostgresFixture.ScalarAsync<long>(postgres.SuperuserConnectionString,
             "SELECT count(*) FROM ledger_entries WHERE entry_type = 'rail.breaker' AND subject_id = 'strike' AND next_state = 'Open'");
         Assert.Equal(1, await _services.GetRequiredService<RailHealthRecorder>().FlushAsync(Ct));

@@ -56,6 +56,7 @@ public static class PaymentRailServiceCollectionExtensions
         // Orders follow their payments inside the payment's transaction (project.md §4.5).
         services.TryAddScoped<OrderService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPaymentObserver, OrderService>(provider => provider.GetRequiredService<OrderService>()));
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPaymentObserver, Fees.PlatformPaymentObserver>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IInboxHandler, BtcpayInboxHandler>());
         services.TryAddSingleton<BtcpayOnchainRail>();
         services.AddSingleton<IPaymentRail>(provider => provider.GetRequiredService<BtcpayOnchainRail>());
@@ -113,6 +114,9 @@ public static class PaymentRailServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         services.TryAddScoped<Checkout.CheckoutService>();
         services.TryAddScoped<Fees.FeeAccounts>();
+        services.AddOptions<Fees.PlatformPaymentOptions>().BindConfiguration(Fees.PlatformPaymentOptions.SectionName);
+        services.TryAddScoped<Fees.PlatformPayments>();
+        services.TryAddScoped<Fees.TitleListing>();
         services.TryAddScoped<Checkout.FreeClaimService>();
         services.TryAddScoped<Library.LibraryService>();
         if (configuration[$"{PaymentOptions.SectionName}:PayoutPlanAdapter"] == StrikeOptions.FakeAdapter)

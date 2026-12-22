@@ -75,6 +75,14 @@ public static class PricingRules
         return amount.Value >= floor.Value ? amount : throw new PriceRejectedException($"{amount} is below the floor of {floor}.");
     }
 
+    /// <summary>A USD amount in whole sats at <paramref name="rate"/>, rounded up: what the payer is asked for.</summary>
+    public static PriceQuote QuoteUsd(Money usd, ExchangeRate rate)
+    {
+        ArgumentNullException.ThrowIfNull(usd);
+        ArgumentNullException.ThrowIfNull(rate);
+        return FromUsd(usd, rate);
+    }
+
     private static PriceQuote FromUsd(Money usd, ExchangeRate rate)
     {
         var msat = MoneyConverter.ToMilliSats(usd, rate, RoundingRule.Up).Value;

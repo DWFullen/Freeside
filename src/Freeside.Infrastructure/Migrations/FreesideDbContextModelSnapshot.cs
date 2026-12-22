@@ -876,6 +876,103 @@ namespace Freeside.Infrastructure.Migrations
                     b.ToTable("downloads", (string)null);
                 });
 
+            modelBuilder.Entity("Freeside.Infrastructure.Fees.PlatformPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AmountMsat")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_msat");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<string>("PaidByInvoice")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("paid_by_invoice");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("purpose");
+
+                    b.Property<string>("Rate")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("rate");
+
+                    b.Property<DateTimeOffset>("RateAsOf")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rate_as_of");
+
+                    b.Property<string>("RateSource")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("rate_source");
+
+                    b.Property<string>("ReviewReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("review_reason");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("UsdMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("usd_minor");
+
+                    b.HasKey("Id")
+                        .HasName("pk_platform_payments");
+
+                    b.HasIndex("DeveloperId", "CreatedAt")
+                        .HasDatabaseName("ix_platform_payments_developer_id_created_at");
+
+                    b.HasIndex("Purpose", "SubjectId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_platform_payments_paid_subject")
+                        .HasFilter("state = 'Paid'");
+
+                    b.ToTable("platform_payments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_payments_amounts", "usd_minor >= 100 AND amount_msat > 0 AND amount_msat % 1000 = 0");
+
+                            t.HasCheckConstraint("ck_platform_payments_paid", "state <> 'Paid' OR paid_by_invoice IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_platform_payments_purpose", "purpose IN ('ListingFee', 'PoolTopUp')");
+
+                            t.HasCheckConstraint("ck_platform_payments_state", "state IN ('AwaitingPayment', 'Paid', 'Closed', 'Review')");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Infrastructure.Messaging.InboxRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -1779,6 +1876,16 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_downloads_entitlements_entitlement_id");
+                });
+
+            modelBuilder.Entity("Freeside.Infrastructure.Fees.PlatformPayment", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_platform_payments_developers_developer_id");
                 });
 
             modelBuilder.Entity("Freeside.Infrastructure.Payouts.OnchainPayoutStore", b =>

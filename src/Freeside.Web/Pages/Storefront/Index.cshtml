@@ -1,0 +1,54 @@
+@page "/{developer}"
+@model Freeside.Web.Pages.Storefront.IndexModel
+@using Freeside.Web.Catalog
+@{
+    var developer = Model.View.Developer;
+    ViewData["Title"] = developer.DisplayName;
+}
+@section Head {
+  <link rel="stylesheet" href="/@developer.Slug/theme.css">
+}
+<section class="storefront" data-testid="storefront">
+  <h1>@developer.DisplayName</h1>
+  @if (Model.View.Branding?.Tagline is { } tagline)
+  {
+    <p class="tagline">@tagline</p>
+  }
+
+  @if (!Model.View.CanSell)
+  {
+    <p role="status" data-testid="paused">This storefront is paused, so its titles can't be bought right now. People who already own them can still download them from their library.</p>
+  }
+
+  <h2>Games</h2>
+  @if (Model.View.Titles.Count == 0)
+  {
+    <p>Nothing here yet.</p>
+  }
+  else
+  {
+    <ul class="titles" data-testid="titles">
+      @foreach (var title in Model.View.Titles)
+      {
+        <li>
+          <a href="/@developer.Slug/@title.Slug">@title.Name</a>
+          @if (title.Summary is { } summary)
+          {
+            <span>: @summary</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  @if (!Model.AgeAttested)
+  {
+    <p><small>Some titles are for adults only and are hidden. <a href="@AgeGate.GatePath($"/{developer.Slug}")">Confirm you're 18 or older</a> to see them.</small></p>
+  }
+
+  @if (Model.View.Branding?.About is { } about)
+  {
+    <h2>About</h2>
+    <div class="about" data-testid="about">@SafeMarkdown.Render(about)</div>
+  }
+</section>

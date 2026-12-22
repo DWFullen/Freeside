@@ -118,6 +118,7 @@ public static class PaymentRailServiceCollectionExtensions
         services.TryAddScoped<Fees.PlatformPayments>();
         services.TryAddScoped<Fees.TitleListing>();
         services.TryAddScoped<Catalog.TitleManagement>();
+        services.TryAddScoped<Catalog.Storefronts>();
         services.TryAddScoped<Checkout.FreeClaimService>();
         services.TryAddScoped<Library.LibraryService>();
         if (configuration[$"{PaymentOptions.SectionName}:PayoutPlanAdapter"] == StrikeOptions.FakeAdapter)

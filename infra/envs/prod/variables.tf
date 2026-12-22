@@ -21,3 +21,25 @@ variable "operator_ip_ranges" {
   type        = list(string)
   default     = []
 }
+
+variable "images" {
+  description = "Image references by digest, set by the image build (PR 10) through the WEB_IMAGE, WORKER_IMAGE and TOR_IMAGE environment variables. Empty until the first build."
+  type = object({
+    web    = string
+    worker = string
+    tor    = string
+  })
+  default = { web = "", worker = "", tor = "" }
+}
+
+variable "secrets_ready" {
+  description = "App Key Vault secret names whose values are set (variable APP_SECRETS_READY, a JSON list). Each is wired in only once listed."
+  type        = set(string)
+  default     = []
+}
+
+variable "operator_account_ids" {
+  description = "PLACEHOLDER(operator-accounts): operator account IDs (variable OPERATOR_ACCOUNT_IDS, a JSON list)."
+  type        = list(string)
+  default     = []
+}

@@ -31,6 +31,16 @@ on:
         type: string
         required: false
         default: ""
+      images:
+        description: JSON {"web","worker","tor"} image references by digest (APP_IMAGES_<ENV>).
+        type: string
+        required: false
+        default: ""
+      secrets-ready:
+        description: JSON list of app Key Vault secret names whose values are set (APP_SECRETS_READY_<ENV>).
+        type: string
+        required: false
+        default: ""
     secrets:
       AZURE_TENANT_ID:
         required: true
@@ -54,6 +64,9 @@ env:
   TF_VAR_tenant_id: ${{ secrets.AZURE_TENANT_ID }}
   TF_VAR_operator_group_object_id: ${{ vars.OPERATOR_ENTRA_GROUP_ID }}
   TF_VAR_operator_ip_ranges: ${{ vars.OPERATOR_IP_RANGES || '[]' }}
+  TF_VAR_images: ${{ inputs.images || '{"web":"","worker":"","tor":""}' }}
+  TF_VAR_operator_account_ids: ${{ vars.OPERATOR_ACCOUNT_IDS || '[]' }}
+  TF_VAR_secrets_ready: ${{ inputs.secrets-ready || '[]' }}
   TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
   TFSTATE_RESOURCE_GROUP: ${{ vars.TFSTATE_RESOURCE_GROUP }}
   OPS_KEY_VAULT: ${{ vars.OPS_KEY_VAULT }}

@@ -100,6 +100,33 @@ public sealed class StartupTests
     // Sets Bitcoin:Network and Database explicitly (nulls included) so ambient Bitcoin__Network
     // or Database__* environment variables can't leak into these tests. Nothing listens on port 1:
     // the host must start, and serve /healthz, without connecting to the database.
+    [Fact]
+    public async Task Requests_without_the_Front_Door_id_get_403_once_it_is_configured()
+    {
+        await using var factory = new WebFactory("signet", withDatabase: true, new()
+        {
+            ["Http:TrustForwardedHeaders"] = "true",
+            ["Http:FrontDoorId"] = "6d0f2a4e-1c3b-4b8e-9f6a-2b7c8d9e0f11",
+        });
+        using var client = factory.CreateClient();
+
+        using var direct = await client.GetAsync(new Uri("/policies/refunds", UriKind.Relative), TestContext.Current.CancellationToken);
+        using var probe = await client.GetAsync(new Uri("/healthz", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, direct.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, probe.StatusCode);
+    }
+
+    [Fact]
+    public async Task Trusting_forwarded_headers_without_a_Front_Door_id_refuses_to_start()
+    {
+        await using var factory = new WebFactory("signet", withDatabase: true, new() { ["Http:TrustForwardedHeaders"] = "true" });
+
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        Assert.Contains("Http:FrontDoorId", FindInChain<InvalidOperationException>(ex)?.Message ?? ex.Message, StringComparison.Ordinal);
+    }
+
     private sealed class WebFactory(string? network, bool withDatabase, Dictionary<string, string?>? overrides = null) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)

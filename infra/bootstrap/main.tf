@@ -30,6 +30,7 @@ locals {
     "4633458b-17de-408a-b874-0445c86b69e6", # Key Vault Secrets User
     "12338af0-0e69-4776-bea7-57ae8d297424", # Key Vault Crypto User
     "ba92f5b4-2d11-453d-a403-e96b0029c9fe", # Storage Blob Data Contributor
+    "b7e6dc6d-f1e8-4753-8033-0f276bb0955b", # Storage Blob Data Owner: the worker reads Defender's scan-result tags on the quarantine container only (#37)
     "db58b8e5-c6ad-4a2a-8342-4190687cbf4a", # Storage Blob Delegator
     "3913510d-42f4-4e42-8a64-420c390055eb", # Monitoring Metrics Publisher
   ]

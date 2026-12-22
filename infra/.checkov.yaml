@@ -27,3 +27,11 @@ skip-check:
   # The ops vault holds no keys; this fires on the AVM module's empty key
   # submodule. The app vault's keys are RSA-HSM and EC-HSM.
   - CKV_AZURE_112
+  # Classic Azure CDN endpoints: the cdn-profile module's classic-CDN
+  # resource, unused (empty) here. Front Door routes are HTTPS-only with an
+  # HTTP-to-HTTPS redirect (modules/platform/frontdoor.tf).
+  - CKV_AZURE_197
+  - CKV_AZURE_198
+  # Registry vulnerability scanning is Defender for Containers, a paid
+  # subscription plan. Images are scanned in CI before they are pushed (PR 10).
+  - CKV_AZURE_163

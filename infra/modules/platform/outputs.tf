@@ -80,3 +80,28 @@ output "postgres_id" {
   description = "Postgres server resource ID."
   value       = module.postgres.resource_id
 }
+
+output "front_door_endpoint_host" {
+  description = "Front Door endpoint host name; the custom domain's CNAME target."
+  value       = module.front_door.frontdoor_endpoints["web"].host_name
+}
+
+output "custom_domain_validation" {
+  description = "TXT record for the custom domain: name _dnsauth.<host>, this value. Null when no custom domain is used."
+  value       = local.custom_domain ? module.front_door.frontdoor_custom_domains["public"].validation_token : null
+}
+
+output "front_door_id" {
+  description = "Front Door profile ID (X-Azure-FDID), checked by the web app."
+  value       = module.front_door.resource.resource_guid
+}
+
+output "app_identity_client_ids" {
+  description = "Client IDs of the web and worker identities. Their names are the Postgres role names."
+  value       = { for k, v in module.app_identity : k => v.client_id }
+}
+
+output "app_identity_principal_names" {
+  description = "Names of the app identities, used as their Entra principals in Postgres."
+  value       = { for k, v in module.app_identity : k => "id-${local.name}-${k}" }
+}

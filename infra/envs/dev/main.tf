@@ -24,17 +24,23 @@ locals {
   }
 
   settings = {
-    address_space         = "10.20.0.0/22"
-    postgres_sku          = "B_Standard_B1ms"
-    postgres_storage_mb   = 32768
-    postgres_ha           = false
-    postgres_backup_days  = 7
-    postgres_geo_backup   = false
-    log_retention_days    = 30
-    log_daily_cap_gb      = 1
-    monthly_budget_usd    = 150
-    acr_sku               = "Standard"
-    resource_lock_enabled = false
+    address_space          = "10.20.0.0/22"
+    postgres_sku           = "B_Standard_B1ms"
+    postgres_storage_mb    = 32768
+    postgres_ha            = false
+    postgres_backup_days   = 7
+    postgres_geo_backup    = false
+    log_retention_days     = 30
+    log_daily_cap_gb       = 1
+    monthly_budget_usd     = 150
+    acr_sku                = "Standard"
+    front_door_premium     = false
+    apps_internal          = false
+    zone_redundant         = false
+    web_min_replicas       = 0
+    public_host            = "dev.freesidegames.com"
+    quarantine_scan_cap_gb = 200
+    resource_lock_enabled  = false
   }
 }
 
@@ -50,4 +56,7 @@ module "platform" {
   operator_ip_ranges       = var.operator_ip_ranges
   settings                 = local.settings
   tags                     = local.tags
+  images                   = var.images
+  secrets_ready            = var.secrets_ready
+  operator_account_ids     = var.operator_account_ids
 }

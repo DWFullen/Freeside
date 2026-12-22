@@ -96,6 +96,9 @@ public sealed class BuildUpload
     /// <summary>Why it was rejected, safe to show the developer.</summary>
     public string? RejectReason { get; private set; }
 
+    /// <summary>The rejection broke the upload rules (type, size, malware, manifest), so it counts towards review (#105).</summary>
+    public bool Violation { get; private set; }
+
     /// <summary>The build it became, once promoted.</summary>
     public Guid? BuildId { get; private set; }
 
@@ -132,7 +135,8 @@ public sealed class BuildUpload
     }
 
     /// <summary>Rejects from any state that isn't final.</summary>
-    public void Reject(string reason, DateTimeOffset now)
+    /// <param name="violation">The upload broke the rules, as opposed to being abandoned or failing for our own reasons.</param>
+    public void Reject(string reason, DateTimeOffset now, bool violation = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         if (IsFinal)
@@ -141,6 +145,7 @@ public sealed class BuildUpload
         }
 
         State = UploadState.Rejected;
+        Violation = violation;
         RejectReason = reason.Length <= MaxReasonLength ? reason : reason[..MaxReasonLength];
         UpdatedAt = now;
     }

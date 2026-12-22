@@ -49,6 +49,7 @@ public sealed class BuildUploadsTests(PostgresFixture postgres, AzuriteFixture a
         services.AddScoped<ILedgerWriter>(p => new EfLedgerWriter(p.GetRequiredService<FreesideDbContext>()));
         services.AddFreesideMessaging();
         services.AddScoped<BuildUploads>();
+        services.AddScoped<UploadReviews>();
         _services = services.BuildServiceProvider(validateScopes: true);
         return ValueTask.CompletedTask;
     }

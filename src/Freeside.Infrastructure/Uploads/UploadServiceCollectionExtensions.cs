@@ -20,9 +20,12 @@ public static class UploadServiceCollectionExtensions
         services.AddOptions<UploadOptions>().BindConfiguration(UploadOptions.SectionName).ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<UploadOptions>, UploadOptionsValidator>());
         services.TryAddScoped<BuildUploads>();
+        services.TryAddScoped<UploadReviews>();
+        services.TryAddScoped<UploadChecks>();
         if (worker)
         {
             services.AddHostedService<UploadMaintenance>();
+            services.TryAddEnumerable(ServiceDescriptor.Scoped<Core.Messaging.IOutboxHandler, UploadCheckHandler>());
         }
         switch (configuration[$"{UploadOptions.SectionName}:Adapter"])
         {

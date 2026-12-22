@@ -34,7 +34,7 @@ public sealed class OrderService(
 {
     public const string OrderSubject = "order";
     public const string EntitlementSubject = "entitlement";
-    public const string FeeAccountSubject = "fee-account";
+    public const string FeeAccountSubject = Core.Fees.FeeEntries.Subject;
     public const string SystemActor = "system";
 
     /// <summary>Saves a new order and its lines (made by <see cref="Order.Create"/>), with its ledger entries.</summary>

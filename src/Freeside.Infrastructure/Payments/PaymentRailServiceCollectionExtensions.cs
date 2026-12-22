@@ -112,6 +112,7 @@ public static class PaymentRailServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.TryAddScoped<Checkout.CheckoutService>();
+        services.TryAddScoped<Fees.FeeAccounts>();
         services.TryAddScoped<Checkout.FreeClaimService>();
         services.TryAddScoped<Library.LibraryService>();
         if (configuration[$"{PaymentOptions.SectionName}:PayoutPlanAdapter"] == StrikeOptions.FakeAdapter)

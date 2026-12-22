@@ -102,7 +102,7 @@ public sealed class Order
 
         var usd = lines.Aggregate(new Money(0, Currency.Usd), (sum, l) => sum.Add(l.Quote.Usd));
         var amount = new MilliSats(lines.Aggregate(0L, (sum, l) => checked(sum + l.Quote.Amount.Value)));
-        var fee = new Money(checked(usd.MinorUnits * feeBps) / 10_000, Currency.Usd);
+        var fee = Fees.FeeAccount.FeeFor(usd, feeBps);
         var order = new Order(id, developerId, holder, usd, amount, rate, feeBps, fee, reserveFee,
             UsLocations.RequireState(buyerUsState), UsLocations.RequireZip(buyerZip), correlationId, now);
         var orderLines = lines.Select(l => new OrderLine(Guid.NewGuid(), id, l.TitleId, l.Quote.Usd, l.Quote.Amount)).ToList();

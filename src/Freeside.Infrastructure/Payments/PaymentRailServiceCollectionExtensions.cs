@@ -78,6 +78,7 @@ public static class PaymentRailServiceCollectionExtensions
         services.AddBtcpayClient();
         services.TryAddScoped<PaymentService>();
         services.TryAddScoped<CheckoutRails>();
+        services.TryAddScoped<SharedRailHealth>();
         services.AddHostedService<RailHealthRecorder>();
 
         // Orders follow their payments inside the payment's transaction (project.md §4.5).

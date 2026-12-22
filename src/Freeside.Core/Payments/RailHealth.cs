@@ -14,13 +14,33 @@ public enum BreakerState
     HalfOpen = 3,
 }
 
-/// <summary>A breaker opened or closed (payments.md §8.4). Recorded in the ledger by the host.</summary>
-public sealed record BreakerTransition(RailId Rail, BreakerState From, BreakerState To, string Reason, DateTimeOffset At);
+/// <summary>
+/// A breaker opened or closed in this process (payments.md §8.4). The host offers it to the shared
+/// state (#137), which records it in the ledger only if it changes what every process sees.
+/// </summary>
+/// <param name="Generation">The shared generation this process had adopted when it happened.</param>
+/// <param name="OpenedAt">For an opening, when it opened.</param>
+/// <param name="FailedTrials">For an opening, the failed trials so far (sets the next cooldown).</param>
+public sealed record BreakerTransition(
+    RailId Rail, BreakerState From, BreakerState To, string Reason, DateTimeOffset At,
+    long Generation = 0, DateTimeOffset? OpenedAt = null, int FailedTrials = 0);
+
+/// <summary>
+/// A breaker as every process shares it (#137). <see cref="OpenedAt"/> is null while closed.
+/// <see cref="Generation"/> goes up by one at each shared switch.
+/// </summary>
+public sealed record SharedBreaker(DateTimeOffset? OpenedAt, int FailedTrials, long Generation);
+
+/// <summary>A rail turned off for one developer until <see cref="Until"/>.</summary>
+public sealed record AccountRejection(string DeveloperId, RailId Rail, DateTimeOffset Until);
 
 /// <summary>
 /// Circuit breakers for each rail, platform-wide, and rails turned off for one developer
-/// (project.md §4.2, failover; payments.md §8). Held in memory, so each process keeps its own state
-/// (payments.md §8.3).
+/// (project.md §4.2, failover; payments.md §8). Decisions are made from memory, and the host keeps
+/// that memory in step with a shared copy in Postgres every few seconds (#137): it offers this
+/// process's transitions and new rejections, then adopts the shared breakers and rejections
+/// (<see cref="Adopt"/>, <see cref="AdoptRejection"/>). Holds stay per process, because each one is
+/// about that process's own configuration or network check.
 /// <list type="bullet">
 /// <item>Opens after <see cref="BreakerOptions.FailureThreshold"/> failures in a row, or at once
 /// on an authentication failure.</item>
@@ -38,6 +58,7 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
     private readonly Dictionary<RailId, Breaker> _breakers = [];
     private readonly Dictionary<(string DeveloperId, RailId Rail), DateTimeOffset> _rejections = [];
     private readonly Queue<BreakerTransition> _transitions = new();
+    private readonly Queue<AccountRejection> _newRejections = new();
 
     public BreakerState GetState(RailId rail)
     {
@@ -185,7 +206,71 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
         ArgumentException.ThrowIfNullOrWhiteSpace(developerId);
         lock (_lock)
         {
-            _rejections[(developerId, rail)] = time.GetUtcNow() + options.CurrentValue.Breaker.AccountRejectionTtl;
+            var until = time.GetUtcNow() + options.CurrentValue.Breaker.AccountRejectionTtl;
+            _rejections[(developerId, rail)] = until;
+            if (_newRejections.Count >= _maxPendingTransitions)
+            {
+                _newRejections.Dequeue();
+            }
+
+            _newRejections.Enqueue(new AccountRejection(developerId, rail, until));
+        }
+    }
+
+    /// <summary>Takes the rejections made in this process since the last call, for the shared copy.</summary>
+    public IReadOnlyList<AccountRejection> DrainRejections()
+    {
+        lock (_lock)
+        {
+            var drained = _newRejections.ToList();
+            _newRejections.Clear();
+            return drained;
+        }
+    }
+
+    /// <summary>Takes a rejection from the shared copy. A later expiry wins.</summary>
+    public void AdoptRejection(AccountRejection rejection)
+    {
+        ArgumentNullException.ThrowIfNull(rejection);
+        lock (_lock)
+        {
+            var key = (rejection.DeveloperId, rejection.Rail);
+            if (!_rejections.TryGetValue(key, out var until) || until < rejection.Until)
+            {
+                _rejections[key] = rejection.Until;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes the shared breaker as this process's own, without recording a transition: the process
+    /// that made the switch already did. Does nothing if this generation is already adopted.
+    /// </summary>
+    public void Adopt(RailId rail, SharedBreaker shared)
+    {
+        ArgumentNullException.ThrowIfNull(shared);
+        lock (_lock)
+        {
+            var breaker = Get(rail);
+            if (breaker.Generation == shared.Generation)
+            {
+                return;
+            }
+
+            breaker.Generation = shared.Generation;
+            breaker.OpenedAt = shared.OpenedAt;
+            breaker.FailedTrials = shared.FailedTrials;
+            breaker.Failures = 0;
+            breaker.Successes = 0;
+        }
+    }
+
+    /// <summary>The shared generation this process last adopted for the rail.</summary>
+    public long GenerationOf(RailId rail)
+    {
+        lock (_lock)
+        {
+            return Get(rail).Generation;
         }
     }
 
@@ -231,12 +316,14 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
 
     private void Transition(RailId rail, BreakerState from, BreakerState to, string reason)
     {
+        var breaker = Get(rail);
         if (_transitions.Count >= _maxPendingTransitions)
         {
             _transitions.Dequeue();
         }
 
-        _transitions.Enqueue(new BreakerTransition(rail, from, to, reason, time.GetUtcNow()));
+        _transitions.Enqueue(new BreakerTransition(
+            rail, from, to, reason, time.GetUtcNow(), breaker.Generation, breaker.OpenedAt, breaker.FailedTrials));
     }
 
     private TimeSpan Cooldown(int failedTrials)
@@ -294,5 +381,7 @@ public sealed class RailHealth(TimeProvider time, IOptionsMonitor<PaymentOptions
         public DateTimeOffset? OpenedAt { get; set; }
 
         public string? HeldBecause { get; set; }
+
+        public long Generation { get; set; }
     }
 }

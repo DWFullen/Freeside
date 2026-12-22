@@ -64,6 +64,10 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
 
     internal DbSet<RailInvoiceRecord> RailInvoices => Set<RailInvoiceRecord>();
 
+    internal DbSet<Payments.RailBreakerRecord> RailBreakers => Set<Payments.RailBreakerRecord>();
+
+    internal DbSet<Payments.RailRejectionRecord> RailRejections => Set<Payments.RailRejectionRecord>();
+
     internal DbSet<LoginLinkRecord> LoginLinks => Set<LoginLinkRecord>();
 
     internal DbSet<OnchainPayoutStore> OnchainPayoutStores => Set<OnchainPayoutStore>();

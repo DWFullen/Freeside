@@ -53,3 +53,4 @@ Rules (`docs/plans/phase-0.md`, ADR 0012, ADR 0013):
 | `csam-hash-matching` | Known-CSAM hash-matching vendor and access | Title curation (`project.md` §5, §6) | no |
 | `receipt-signing-key` | Key type and custody for signed receipts (Q11) | `project.md` §7 | no |
 | `nostr-relays` | Relay list for payout-config commitments (D16): at least 3 `wss://` relays run by different operators | `project.md` P4; `payments.md` §6.2; `Payouts:Signed:Relays` | yes |
+| `developer-agreement` | Counsel-approved developer agreement text and its version (#126) | Developer application (#75), `DeveloperAgreement` | yes |

@@ -1,0 +1,91 @@
+@page "/developer/apply"
+@model Freeside.Web.Pages.Developer.ApplyModel
+@using Freeside.Core.Onboarding
+@using Freeside.Infrastructure.Onboarding
+@{
+    ViewData["Title"] = "Sell on Freeside";
+    var app = Model.Application;
+    var open = app is { Status: ApplicationStatus.Open };
+}
+<h1>Sell on Freeside</h1>
+<p>Buyers pay you directly in bitcoin. Freeside never holds your sale proceeds.</p>
+
+@if (Model.Error is not null)
+{
+  <p role="alert">@Model.Error</p>
+}
+@if (Model.Message is not null)
+{
+  <p role="status">@Model.Message</p>
+}
+
+@if (app is { Status: ApplicationStatus.InReview })
+{
+  <p data-testid="in-review">Your application for <strong>@app.DisplayName</strong> is waiting for a reviewer. We'll email you the result.</p>
+}
+else
+{
+  @if (app is { Status: ApplicationStatus.Rejected })
+  {
+    <p data-testid="rejected">Your last application wasn't approved: @app.DecisionNote You can apply again.</p>
+  }
+
+  <h2>1. Your account</h2>
+  <ul>
+    <li data-testid="email-check">@(Model.HasEmail ? "✓ Email address confirmed." : "✗ Sign in with an email address: developers need one for notices.")</li>
+    <li data-testid="passkey-check">@(Model.HasPasskey ? "✓ Passkey added." : "✗ Add a passkey on your account page. You'll use it to approve payout changes.")</li>
+  </ul>
+  <p><a href="/account">Your account</a></p>
+
+  <h2>2. Your studio</h2>
+  <form method="post" asp-page-handler="Save">
+    <label for="DisplayName">Studio name</label>
+    <input id="DisplayName" name="DisplayName" value="@Model.DisplayName" maxlength="@Freeside.Core.Catalog.Developer.MaxDisplayNameLength" required>
+    <label for="Slug">Storefront address: freesidegames.com/</label>
+    <input id="Slug" name="Slug" value="@Model.Slug" minlength="@Freeside.Core.Catalog.Slugs.MinLength" maxlength="@Freeside.Core.Catalog.Slugs.MaxLength" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
+    <label for="Site">Your website's host name (your domain, or a host you can publish to, like yourname.github.io)</label>
+    <input id="Site" name="Site" value="@Model.Site" maxlength="@DeveloperApplication.MaxSiteLength" required>
+    <button type="submit">@(app is { IsLive: true } ? "Save changes" : "Start application")</button>
+  </form>
+
+  @if (app is { IsLive: true })
+  {
+    <h2>3. Verify your site</h2>
+    @if (app.SiteVerifiedAt is not null)
+    {
+      <p data-testid="site-verified">✓ <code>@app.Site</code> is verified.</p>
+    }
+    else
+    {
+      <p>Publish this line at <code>https://@app.Site@SiteVerifier.WellKnownPath</code>:</p>
+      <pre data-testid="site-line">@SiteVerifier.Line(app.SiteToken)</pre>
+      <p>Later, the same site will publish your Nostr key, which signs your payout settings.</p>
+      <form method="post" asp-page-handler="Verify"><button type="submit">Check my site</button></form>
+    }
+
+    <h2>4. Developer agreement</h2>
+    <p><strong>Draft for review:</strong> the full text is being finalized with counsel. By accepting version <code>@DeveloperAgreement.CurrentVersion</code> you agree that:</p>
+    <ul>
+      @foreach (var point in DeveloperAgreement.Summary)
+      {
+        <li>@point</li>
+      }
+    </ul>
+    @if (app.AgreementVersion == DeveloperAgreement.CurrentVersion)
+    {
+      <p data-testid="agreement-accepted">✓ Accepted.</p>
+    }
+    else
+    {
+      <form method="post" asp-page-handler="Agree">
+        <input type="hidden" name="AgreementVersion" value="@DeveloperAgreement.CurrentVersion">
+        <button type="submit">I accept</button>
+      </form>
+    }
+
+    <h2>5. Submit</h2>
+    <form method="post" asp-page-handler="Submit">
+      <button type="submit" disabled="@(!(open && Model.HasEmail && Model.HasPasskey && app.SiteVerifiedAt is not null && app.AgreementVersion == DeveloperAgreement.CurrentVersion))">Submit application</button>
+    </form>
+  }
+}

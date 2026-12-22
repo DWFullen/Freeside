@@ -481,6 +481,120 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Core.Onboarding.DeveloperApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset?>("AgreementAcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("agreement_accepted_at");
+
+                    b.Property<string>("AgreementVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("agreement_version");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("decision_note");
+
+                    b.Property<Guid?>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Site")
+                        .IsRequired()
+                        .HasMaxLength(253)
+                        .HasColumnType("character varying(253)")
+                        .HasColumnName("site");
+
+                    b.Property<string>("SiteToken")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character(32)")
+                        .HasColumnName("site_token")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset?>("SiteVerifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("site_verified_at");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.PrimitiveCollection<string[]>("_reviewReasons")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("review_reasons");
+
+                    b.HasKey("Id")
+                        .HasName("pk_developer_applications");
+
+                    b.HasIndex("AccountId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_developer_applications_account_live")
+                        .HasFilter("status IN ('Open', 'InReview')");
+
+                    b.HasIndex("DeveloperId")
+                        .HasDatabaseName("ix_developer_applications_developer_id");
+
+                    b.HasIndex("SubmittedAt")
+                        .HasDatabaseName("ix_developer_applications_review")
+                        .HasFilter("status = 'InReview'");
+
+                    b.ToTable("developer_applications", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_developer_applications_approved", "status <> 'Approved' OR developer_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_developer_applications_status", "status IN ('Open', 'InReview', 'Approved', 'Rejected')");
+
+                            t.HasCheckConstraint("ck_developer_applications_submitted", "status = 'Open' OR (submitted_at IS NOT NULL AND site_verified_at IS NOT NULL AND agreement_accepted_at IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Core.Orders.Entitlement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2413,6 +2527,22 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_title_versions_titles_title_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Onboarding.DeveloperApplication", b =>
+                {
+                    b.HasOne("Freeside.Infrastructure.Accounts.FreesideUser", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_developer_applications_users_account_id");
+
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_developer_applications_developers_developer_id");
                 });
 
             modelBuilder.Entity("Freeside.Core.Orders.Entitlement", b =>

@@ -38,6 +38,10 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
 
     public DbSet<Fees.PlatformPayment> PlatformPayments => Set<Fees.PlatformPayment>();
 
+    public DbSet<Fees.FeeMandate> FeeMandates => Set<Fees.FeeMandate>();
+
+    public DbSet<Fees.FeeDebit> FeeDebits => Set<Fees.FeeDebit>();
+
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
 
     public DbSet<Entitlement> Entitlements => Set<Entitlement>();

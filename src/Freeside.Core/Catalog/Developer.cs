@@ -21,6 +21,9 @@ public sealed class Developer
 {
     public const int MaxDisplayNameLength = 100;
 
+    /// <summary>The longest refund window a developer can offer, in days (#117).</summary>
+    public const int MaxRefundWindowDays = 365;
+
     private Developer()
     {
         Slug = "";
@@ -54,6 +57,9 @@ public sealed class Developer
 
     public DeveloperStatus Status { get; private set; }
 
+    /// <summary>Days after purchase a buyer can ask for a refund: the platform floor or the developer's longer window (§4.7).</summary>
+    public int RefundWindowDays { get; private set; } = RefundPolicy.FloorDays;
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -69,6 +75,18 @@ public sealed class Developer
     }
 
     /// <summary>Stops new sales (project.md §4.4 pause triggers). Pausing a paused developer does nothing.</summary>
+    /// <summary>Offers a refund window longer than the platform floor. It can't go below the floor.</summary>
+    public void SetRefundWindow(int days, DateTimeOffset now)
+    {
+        if (days is < RefundPolicy.FloorDays or > MaxRefundWindowDays)
+        {
+            throw new ArgumentOutOfRangeException(nameof(days), days, $"The refund window must be {RefundPolicy.FloorDays} to {MaxRefundWindowDays} days.");
+        }
+
+        RefundWindowDays = days;
+        UpdatedAt = Text.Utc(now, nameof(now));
+    }
+
     public void Pause(DateTimeOffset now) => Move(DeveloperStatus.Paused, now);
 
     public void Resume(DateTimeOffset now) => Move(DeveloperStatus.Active, now);

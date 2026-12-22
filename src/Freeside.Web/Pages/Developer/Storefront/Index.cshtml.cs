@@ -24,6 +24,9 @@ public sealed class IndexModel(UserManager<FreesideUser> users, TitleManagement 
     [BindProperty]
     public string? AccentColor { get; set; }
 
+    [BindProperty]
+    public int RefundWindowDays { get; set; } = Core.Catalog.RefundPolicy.FloorDays;
+
     public string? DeveloperSlug { get; private set; }
 
     public string? Error { get; private set; }
@@ -64,9 +67,36 @@ public sealed class IndexModel(UserManager<FreesideUser> users, TitleManagement 
         return Page();
     }
 
+    /// <summary>A refund window longer than the 30-day floor (#117).</summary>
+    public async Task<IActionResult> OnPostRefundWindowAsync()
+    {
+        var days = RefundWindowDays;
+        if (!await LoadAsync())
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            await storefronts.SetRefundWindowAsync(Account(), days, HttpContext.RequestAborted);
+            RefundWindowDays = days;
+            Saved = true;
+        }
+        catch (TitleEditRefusedException ex)
+        {
+            Error = ex.Message;
+        }
+
+        var mine = await storefronts.MineAsync(Account(), HttpContext.RequestAborted);
+        (Tagline, About, AccentColor) = (mine?.Tagline, mine?.About, mine?.AccentColor);
+        return Page();
+    }
+
     private async Task<bool> LoadAsync()
     {
-        DeveloperSlug = (await titles.DeveloperAsync(Account(), HttpContext.RequestAborted))?.Slug;
+        var developer = await titles.DeveloperAsync(Account(), HttpContext.RequestAborted);
+        DeveloperSlug = developer?.Slug;
+        RefundWindowDays = developer?.RefundWindowDays ?? RefundWindowDays;
         return DeveloperSlug is not null;
     }
 

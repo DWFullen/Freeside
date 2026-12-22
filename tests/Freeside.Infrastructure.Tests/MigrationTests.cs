@@ -37,6 +37,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
         Assert.Contains(applied, m => m.EndsWith("_AddAgeAttestation", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddTitleTagsAndLatestBuild", StringComparison.Ordinal));
         Assert.Contains(applied, m => m.EndsWith("_AddCatalogSearch", StringComparison.Ordinal));
+        Assert.Contains(applied, m => m.EndsWith("_AddRefundRequests", StringComparison.Ordinal));
         Assert.False(await PostgresFixture.ScalarAsync<bool>(postgres.SuperuserConnectionString,
             $"SELECT rolsuper FROM pg_roles WHERE rolname = '{PostgresFixture.MigratorLogin}'"));
     }

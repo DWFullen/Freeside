@@ -63,6 +63,10 @@
         </tbody>
       </table>
     }
+    @if (title.PurchaseId is { } purchase)
+    {
+      <p><a href="/library/refund/@purchase" data-testid="refund-link">Refund options</a></p>
+    }
   </section>
 }
 

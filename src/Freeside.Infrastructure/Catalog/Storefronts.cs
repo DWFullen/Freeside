@@ -16,7 +16,7 @@ public sealed record StorefrontView(Developer Developer, Storefront? Branding, I
 /// <see cref="CatalogVisibility"/>, so delisted, held and adult titles never appear, and mature
 /// ones only after the age gate. Owners reach their builds through the library either way (P3).
 /// </summary>
-public sealed class Storefronts(FreesideDbContext db, TimeProvider time)
+public sealed class Storefronts(FreesideDbContext db, Core.Ledger.ILedgerWriter ledger, TimeProvider time)
 {
     public async Task<StorefrontView?> GetAsync(string slug, bool ageAttested, CancellationToken cancellationToken = default)
     {
@@ -73,6 +73,41 @@ public sealed class Storefronts(FreesideDbContext db, TimeProvider time)
         catch (ArgumentException ex)
         {
             throw new TitleEditRefusedException(ex.Message, ex);
+        }
+
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Offers buyers a refund window longer than the 30-day floor (#117; project.md §4.7). Written to the ledger.</summary>
+    public async Task SetRefundWindowAsync(Guid accountId, int days, CancellationToken cancellationToken = default)
+    {
+        var developer = await db.Developers.SingleOrDefaultAsync(d => d.AccountId == accountId, cancellationToken).ConfigureAwait(false)
+            ?? throw new TitleNotFoundException();
+        var before = developer.RefundWindowDays;
+        var now = time.GetUtcNow();
+        try
+        {
+            developer.SetRefundWindow(days, now);
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new TitleEditRefusedException($"The refund window must be {RefundPolicy.FloorDays} to {Developer.MaxRefundWindowDays} days.", ex);
+        }
+
+        if (before != days)
+        {
+            await ledger.AppendAsync(new Core.Ledger.LedgerEntry
+            {
+                OccurredAt = now,
+                EntryType = "developer.refund-window",
+                SubjectType = "developer",
+                SubjectId = developer.Id.ToString("D"),
+                PreviousState = $"{before} days",
+                NextState = $"{days} days",
+                Source = "developer",
+                Actor = $"account:{accountId:D}",
+                CorrelationId = developer.Id.ToString("N"),
+            }, cancellationToken).ConfigureAwait(false);
         }
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

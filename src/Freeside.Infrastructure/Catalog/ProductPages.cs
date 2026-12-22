@@ -56,7 +56,7 @@ public sealed partial class ProductPages(FreesideDbContext db, IServiceProvider 
             .ToList();
 
         var rate = found.title.Price is { Kind: not PriceKind.Free } ? await RateAsync(cancellationToken).ConfigureAwait(false) : null;
-        return new ProductView(found.developer, found.title, versions, rate, RefundPolicy.FloorDays);
+        return new ProductView(found.developer, found.title, versions, rate, Math.Max(RefundPolicy.FloorDays, found.developer.RefundWindowDays));
     }
 
     private async Task<ExchangeRate?> RateAsync(CancellationToken cancellationToken)

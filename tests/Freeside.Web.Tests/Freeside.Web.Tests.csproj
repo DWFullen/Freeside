@@ -14,6 +14,7 @@
   <!-- The same database setup as the Infrastructure tests: bootstrap roles, non-superuser migrator. -->
   <ItemGroup>
     <Compile Include="..\Freeside.Infrastructure.Tests\PostgresFixture.cs" Link="Accounts\PostgresFixture.cs" />
+    <Compile Include="..\Freeside.Infrastructure.Tests\Refunds\RefundSeed.cs" Link="Catalog\RefundSeed.cs" />
   </ItemGroup>
 
   <!-- Captured BTCPay webhooks (tests/Fixtures/README.md). -->

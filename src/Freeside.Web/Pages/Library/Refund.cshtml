@@ -1,0 +1,49 @@
+@page "/library/refund/{id:guid}"
+@model Freeside.Web.Pages.Library.RefundModel
+@using Freeside.Core.Catalog
+@using Freeside.Core.Monetary
+@using Freeside.Core.Refunds
+@{
+    var offer = Model.Offer;
+    ViewData["Title"] = $"Refund: {offer.TitleName}";
+    var sats = PriceDisplay.Satoshis(offer.AmountMsat / MilliSats.PerSat);
+    var usd = PriceDisplay.Dollars(new Money(offer.UsdMinor, Currency.Usd));
+}
+<h1>Refund: @offer.TitleName</h1>
+<p>by @offer.DeveloperName. Bought @offer.PurchasedAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) for <strong>@sats</strong> (@usd at the time).</p>
+
+@if (Model.Requested)
+{
+  <p role="status" data-testid="requested">Your request is with @offer.DeveloperName. They have 7 days to send <strong>@sats</strong> to the destination you gave, from their own wallet. You can keep playing in the meantime; once the refund is under way, downloads pause, and when it arrives the title leaves your library.</p>
+}
+else if (offer.Existing is { } existing)
+{
+  <p role="status" data-testid="existing">Refund request: <strong>@existing.Status</strong>, requested @existing.RequestedAt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).</p>
+}
+else if (offer.Refusal is { } refusal)
+{
+  <p role="status" data-testid="refused">@refusal</p>
+}
+else
+{
+  @if (Model.Error is not null)
+  {
+    <p role="alert">@Model.Error</p>
+  }
+
+  <p>You can ask for a refund until <strong>@offer.WindowEnds.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)</strong>, even if you've downloaded and played it. The developer refunds the <strong>@sats</strong> you paid; they cover any network fee.</p>
+  @if (offer.Eligibility == RefundEligibility.Discretionary)
+  {
+    <p data-testid="discretionary">You've had several refunds recently, so this one is up to the developer.</p>
+  }
+
+  <form method="post">
+    <label for="Destination">Where should the refund go?</label>
+    <p id="destination-help">A bitcoin address, a Lightning Address (name@domain), or a Lightning invoice for @sats or no amount that lasts at least 7 days. Use one you control: refunds are never sent back to the address you paid from, which may belong to an exchange.</p>
+    <input id="Destination" name="Destination" aria-describedby="destination-help" maxlength="@RefundRequest.MaxDestinationLength" autocomplete="off" spellcheck="false" required value="@Model.Destination">
+    <label for="Note">Note for the developer (optional)</label>
+    <textarea id="Note" name="Note" rows="3" maxlength="@RefundRequest.MaxNoteLength">@Model.Note</textarea>
+    <button type="submit" data-testid="request">Ask for a refund</button>
+  </form>
+}
+<p><a href="/library">Back to your library</a></p>

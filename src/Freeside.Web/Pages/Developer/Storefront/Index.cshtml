@@ -24,4 +24,11 @@
   <input id="AccentColor" name="AccentColor" type="color" value="@(Model.AccentColor ?? "#555555")">
   <button type="submit">Save</button>
 </form>
-<p><a href="/developer/titles">Your titles</a></p>
+<h2>Refunds</h2>
+<p>Buyers can always ask for a refund within @Freeside.Core.Catalog.RefundPolicy.FloorDays days of purchase, even after playing. You can offer longer; the window is shown at checkout.</p>
+<form method="post" asp-page-handler="RefundWindow">
+  <label for="RefundWindowDays">Refund window (days)</label>
+  <input id="RefundWindowDays" name="RefundWindowDays" type="number" min="@Freeside.Core.Catalog.RefundPolicy.FloorDays" max="@Freeside.Core.Catalog.Developer.MaxRefundWindowDays" value="@Model.RefundWindowDays" required>
+  <button type="submit">Save refund window</button>
+</form>
+<p><a href="/developer/titles">Your titles</a> · <a href="/developer/refunds">Refund requests</a></p>

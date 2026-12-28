@@ -59,7 +59,7 @@ public static class AccountServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Email for the worker: <see cref="IEmailSender"/> over SMTP and the outbox handler that sends
+    /// Email for the worker: <see cref="IEmailSender"/> over SMTP or Azure Communication Services (<c>Email:Adapter</c>) and the outbox handler that sends
     /// login links, and the daily privacy retention pass. Requires <c>AddFreesideQueueProcessors</c> and <c>AddFreesideDataProtection</c>.
     /// </summary>
     public static IServiceCollection AddFreesideEmail(this IServiceCollection services)
@@ -70,7 +70,12 @@ public static class AccountServiceCollectionExtensions
             .BindConfiguration(EmailOptions.SectionName)
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>());
-        services.TryAddSingleton<IEmailSender, SmtpEmailSender>();
+        services.TryAddSingleton<SmtpEmailSender>();
+        services.TryAddSingleton<AcsEmailSender>();
+        services.TryAddSingleton<IEmailSender>(provider =>
+            provider.GetRequiredService<IOptions<EmailOptions>>().Value.Adapter == EmailAdapter.Acs
+                ? provider.GetRequiredService<AcsEmailSender>()
+                : provider.GetRequiredService<SmtpEmailSender>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, LoginLinkEmailHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, AccountNoticeEmailHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOutboxHandler, Payments.RailSwitchedEmailHandler>());

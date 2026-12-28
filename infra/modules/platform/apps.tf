@@ -75,6 +75,11 @@ locals {
       Receipts__Adapter                 = "KeyVault"
       Receipts__KeyVaultKeyId           = azapi_resource.receipt_signing_key.output.properties.keyUri
       Receipts__ManagedIdentityClientId = module.app_identity["worker"].client_id
+      # Email through Azure Communication Services (email.tf, ADR 0017).
+      Email__Adapter                      = "Acs"
+      Email__Acs__Endpoint                = "https://${azapi_resource.communication.output.properties.hostName}/"
+      Email__Acs__ManagedIdentityClientId = module.app_identity["worker"].client_id
+      Email__From                         = local.email_from
     })
   }
 

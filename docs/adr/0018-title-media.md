@@ -1,4 +1,4 @@
-# ADR 0017: Title media are re-encoded in the worker with SkiaSharp and served from Freeside's own origin
+# ADR 0018: Title media are re-encoded in the worker with SkiaSharp and served from Freeside's own origin
 
 | Field | Value |
 |---|---|

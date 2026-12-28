@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Freeside.Infrastructure.Media;
 
 /// <summary>
-/// Takes title media from quarantine to the artifact store (#205, ADR 0017), in the worker. The
+/// Takes title media from quarantine to the artifact store (#205, ADR 0018), in the worker. The
 /// malware scan decides first: a hit rejects it, deletes the original and opens a review of the
 /// developer's uploads; a failed, unknown or overdue scan rejects it too (fail closed, AGENTS.md
 /// invariant 15). A clean original is decoded and re-encoded (<see cref="ImageReencoder"/>); one

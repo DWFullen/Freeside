@@ -13,7 +13,7 @@ public sealed record EncodedImage(byte[] Bytes, int Width, int Height)
 public sealed class ImageRejectedException(string message) : Exception(message);
 
 /// <summary>
-/// Decodes an original and re-encodes it as WebP in a full size and a thumbnail (#205, ADR 0017).
+/// Decodes an original and re-encodes it as WebP in a full size and a thumbnail (#205, ADR 0018).
 /// Only pixels survive: no EXIF (GPS, camera, timestamps), XMP, ICC profile or other chunk of the
 /// original reaches the output, and the pixels are converted to sRGB first. EXIF orientation is
 /// applied before it's dropped, so photos still face the right way. Animated originals keep their

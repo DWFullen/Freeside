@@ -34,7 +34,7 @@
 | Outbound email | `outbox_messages` (address encrypted) | Delivery | The worker |
 | Logs and metrics | Log Analytics / Application Insights | Operations | Operators. Redacted at source (#122) |
 
-Third parties that see personal data in the course of their job: the email provider (addresses and message text, #17), Cloudflare R2 (the downloader's IP address when a signed URL is fetched), Azure (hosting), the buyer's own wallet and the bitcoin network (payments are public on-chain). The geolocation provider, once chosen, gets the IP only to look it up.
+Third parties that see personal data in the course of their job: the email provider, Azure Communication Services (addresses and message text, data at rest in the US, tracking off; ADR 0017), Cloudflare R2 (the downloader's IP address when a signed URL is fetched), Azure (hosting), the buyer's own wallet and the bitcoin network (payments are public on-chain). The geolocation provider, once chosen, gets the IP only to look it up.
 
 ## 3. Retention schedule
 

@@ -16,6 +16,8 @@
     <!-- Presigned GETs for build downloads from Cloudflare R2, which speaks S3 (#101, ADR 0004). -->
     <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
+    <!-- Transactional email through Azure Communication Services with the worker's managed identity (#17, ADR 0017). -->
+    <PackageVersion Include="Azure.Communication.Email" Version="1.1.0" />
     <!-- QR codes for checkout (#91): MIT, no dependencies, renders SVG server-side so the page needs no script for it. -->
     <!-- Metrics to Application Insights with Entra auth (#121). The Http instrumentation package is
          left out on purpose: its server.address tag would carry the BTCPay onion host. -->

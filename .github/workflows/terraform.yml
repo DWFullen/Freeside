@@ -135,6 +135,7 @@ jobs:
       disabled-rails: ${{ vars.DISABLED_RAILS_DEV }}
       operator-account-ids: ${{ vars.OPERATOR_ACCOUNT_IDS_DEV }}
       btcpay-store-id: ${{ vars.BTCPAY_PLATFORM_STORE_ID_DEV }}
+      email-domain-state: ${{ vars.EMAIL_DOMAIN_STATE_DEV }}
     secrets:
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
@@ -158,6 +159,7 @@ jobs:
       disabled-rails: ${{ vars.DISABLED_RAILS_DEV }}
       operator-account-ids: ${{ vars.OPERATOR_ACCOUNT_IDS_DEV }}
       btcpay-store-id: ${{ vars.BTCPAY_PLATFORM_STORE_ID_DEV }}
+      email-domain-state: ${{ vars.EMAIL_DOMAIN_STATE_DEV }}
       apply-client-id: ${{ vars.AZURE_CLIENT_ID_DEV_APPLY }}
     secrets:
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -180,6 +182,7 @@ jobs:
       disabled-rails: ${{ vars.DISABLED_RAILS_UAT }}
       operator-account-ids: ${{ vars.OPERATOR_ACCOUNT_IDS_UAT }}
       btcpay-store-id: ${{ vars.BTCPAY_PLATFORM_STORE_ID_UAT }}
+      email-domain-state: ${{ vars.EMAIL_DOMAIN_STATE_UAT }}
       apply-client-id: ${{ vars.AZURE_CLIENT_ID_UAT_APPLY }}
     secrets:
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -202,6 +205,7 @@ jobs:
       disabled-rails: ${{ vars.DISABLED_RAILS_PROD }}
       operator-account-ids: ${{ vars.OPERATOR_ACCOUNT_IDS_PROD }}
       btcpay-store-id: ${{ vars.BTCPAY_PLATFORM_STORE_ID_PROD }}
+      email-domain-state: ${{ vars.EMAIL_DOMAIN_STATE_PROD }}
       apply-client-id: ${{ vars.AZURE_CLIENT_ID_PROD_APPLY }}
     secrets:
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}

@@ -120,3 +120,18 @@ output "drill_server_name" {
   description = "The fixed name of the drill's temporary restored server (#124). Not a secret."
   value       = local.drill_server_name
 }
+
+output "email_dns_records" {
+  description = "DNS records for the custom email domain (ADR 0017): Domain (TXT), SPF (TXT), DKIM and DKIM2 (CNAME). Add them at the DNS host, then set EMAIL_DOMAIN_STATE_<ENV> to dns-set. Null without a custom domain."
+  value       = local.email_custom ? module.email_service.domain_verification_records["custom"] : null
+}
+
+output "email_verification_states" {
+  description = "Azure's verification status of each custom-domain record. Set EMAIL_DOMAIN_STATE_<ENV> to verified once all four show Verified."
+  value       = local.email_custom ? module.email_service.domain_verification_states["custom"] : null
+}
+
+output "email_from" {
+  description = "The address the worker sends from: the Azure-managed domain until the custom domain is verified."
+  value       = local.email_from
+}

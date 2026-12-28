@@ -60,3 +60,9 @@ variable "btcpay_platform_store_id" {
   type        = string
   default     = ""
 }
+
+variable "email_domain_state" {
+  description = "Stage of the custom email domain (variable EMAIL_DOMAIN_STATE_DEV): \"\", \"dns-set\" or \"verified\" (ADR 0017)."
+  type        = string
+  default     = ""
+}

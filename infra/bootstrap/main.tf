@@ -33,7 +33,11 @@ locals {
     "b7e6dc6d-f1e8-4753-8033-0f276bb0955b", # Storage Blob Data Owner: the worker reads Defender's scan-result tags on the quarantine container only (#37)
     "db58b8e5-c6ad-4a2a-8342-4190687cbf4a", # Storage Blob Delegator
     "3913510d-42f4-4e42-8a64-420c390055eb", # Monitoring Metrics Publisher
+    local.email_sender_role_id,             # Freeside Email Sender (below): the worker sends email, and nothing else (ADR 0017)
   ]
+  # Fixed, so the ABAC condition and the platform module can name it before it exists.
+  email_sender_role_id = "a13c22d2-fc4b-4fb4-9236-5ef70a4acd9d"
+
   grantable_list = join(", ", local.grantable_roles)
   rbac_condition = <<-EOT
     (
@@ -239,4 +243,28 @@ resource "azurerm_role_assignment" "ops_secret" {
   role_definition_name = "Key Vault Secrets User"
   principal_id         = module.identity["${each.value.env}-${each.value.identity}"].principal_id
   principal_type       = "ServicePrincipal"
+}
+
+# The narrowest role Microsoft documents for sending Azure Communication
+# Services email with Entra ID (#17, ADR 0017). The built-in alternative,
+# Communication and Email Service Owner, can also read the access keys; this
+# role can't (no listKeys). Contributor can't create role definitions, so it
+# lives here, run by the subscription Owner.
+# No AVM module: AVM has no role definition module.
+resource "azurerm_role_definition" "email_sender" {
+  role_definition_id = local.email_sender_role_id
+  name               = "Freeside Email Sender"
+  scope              = "/subscriptions/${var.subscription_id}"
+  description        = "Send email through an Azure Communication Services resource with Entra ID. No access keys."
+
+  permissions {
+    actions = [
+      "Microsoft.Communication/CommunicationServices/Read",
+      "Microsoft.Communication/CommunicationServices/Write",
+      "Microsoft.Communication/EmailServices/write",
+    ]
+    not_actions = []
+  }
+
+  assignable_scopes = [for rg in module.env_rg : rg.resource_id]
 }

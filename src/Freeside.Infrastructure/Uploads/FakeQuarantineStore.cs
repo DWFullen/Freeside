@@ -96,6 +96,15 @@ public sealed class FakeQuarantineStore(IOptions<UploadOptions> options, IDataPr
         return new FileInfo(target).Length;
     }
 
+    public async Task WriteAsync(string blobName, Stream content, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var target = BlobPath(blobName);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        await using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write);
+        await content.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+    }
+
     public Task<Stream> OpenReadAsync(string blobName, CancellationToken cancellationToken = default) =>
         Task.FromResult<Stream>(File.OpenRead(BlobPath(blobName)));
 

@@ -86,6 +86,24 @@ public sealed class AzureQuarantineStoreTests(AzuriteFixture azurite)
     }
 
     [Fact]
+    public async Task The_server_writes_a_whole_blob_once_and_never_over_another()
+    {
+        var store = Store();
+        var blob = "media/" + Guid.NewGuid().ToString("N");
+        var content = RandomBytes(5000);
+
+        await store.WriteAsync(blob, new MemoryStream(content), Ct);
+        await using (var read = await store.OpenReadAsync(blob, Ct))
+        {
+            using var copy = new MemoryStream();
+            await read.CopyToAsync(copy, Ct);
+            Assert.Equal(content, copy.ToArray());
+        }
+
+        await Assert.ThrowsAsync<Azure.RequestFailedException>(() => store.WriteAsync(blob, new MemoryStream(RandomBytes(10)), Ct));
+    }
+
+    [Fact]
     public async Task An_expired_grant_is_refused()
     {
         var past = new FixedClock(DateTimeOffset.UtcNow.AddHours(-2));

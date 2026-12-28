@@ -481,6 +481,169 @@ namespace Freeside.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Freeside.Core.Media.TitleMedia", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AltText")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("alt_text");
+
+                    b.Property<string>("BlobName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("blob_name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DeveloperId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("developer_id");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("RejectReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reject_reason");
+
+                    b.Property<string>("Sha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("SourceBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("source_bytes");
+
+                    b.Property<int>("SourceHeight")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_height");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("source_kind");
+
+                    b.Property<string>("SourceSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_sha256");
+
+                    b.Property<int>("SourceWidth")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_width");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<int?>("ThumbHeight")
+                        .HasColumnType("integer")
+                        .HasColumnName("thumb_height");
+
+                    b.Property<string>("ThumbSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("thumb_sha256");
+
+                    b.Property<int?>("ThumbWidth")
+                        .HasColumnType("integer")
+                        .HasColumnName("thumb_width");
+
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("title_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<bool>("Violation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("violation");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.HasKey("Id")
+                        .HasName("pk_title_media");
+
+                    b.HasIndex("BlobName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_title_media_blob_name");
+
+                    b.HasIndex("Sha256")
+                        .HasDatabaseName("ix_title_media_sha256")
+                        .HasFilter("sha256 IS NOT NULL");
+
+                    b.HasIndex("ThumbSha256")
+                        .HasDatabaseName("ix_title_media_thumb_sha256")
+                        .HasFilter("thumb_sha256 IS NOT NULL");
+
+                    b.HasIndex("DeveloperId", "UpdatedAt")
+                        .HasDatabaseName("ix_title_media_developer_id_updated_at");
+
+                    b.HasIndex("State", "UpdatedAt")
+                        .HasDatabaseName("ix_title_media_state_updated_at");
+
+                    b.HasIndex("TitleId", "State", "Position")
+                        .HasDatabaseName("ix_title_media_title_id_state_position");
+
+                    b.HasIndex(new[] { "TitleId" }, "ux_title_media_cover_published")
+                        .IsUnique()
+                        .HasDatabaseName("ux_title_media_cover_published")
+                        .HasFilter("kind = 'Cover' AND state = 'Published'");
+
+                    b.HasIndex(new[] { "TitleId" }, "ux_title_media_cover_scanning")
+                        .IsUnique()
+                        .HasDatabaseName("ux_title_media_cover_scanning")
+                        .HasFilter("kind = 'Cover' AND state = 'Scanning'");
+
+                    b.ToTable("title_media", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_title_media_kind", "kind IN ('Cover', 'Screenshot')");
+
+                            t.HasCheckConstraint("ck_title_media_published", "(state IN ('Published', 'Removed')) = (sha256 IS NOT NULL) AND (sha256 IS NULL) = (thumb_sha256 IS NULL) AND (sha256 IS NULL OR (sha256 ~ '^[0-9a-f]{64}$' AND thumb_sha256 ~ '^[0-9a-f]{64}$' AND width > 0 AND height > 0 AND thumb_width > 0 AND thumb_height > 0))");
+
+                            t.HasCheckConstraint("ck_title_media_rejected", "(state = 'Rejected') = (reject_reason IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_title_media_source_bytes", "source_bytes > 0 AND source_bytes <= 10485760");
+
+                            t.HasCheckConstraint("ck_title_media_source_kind", "source_kind IN ('png', 'jpeg', 'webp')");
+
+                            t.HasCheckConstraint("ck_title_media_source_sha256", "source_sha256 ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_title_media_state", "state IN ('Scanning', 'Published', 'Rejected', 'Removed')");
+
+                            t.HasCheckConstraint("ck_title_media_violation", "NOT violation OR state = 'Rejected'");
+                        });
+                });
+
             modelBuilder.Entity("Freeside.Core.Onboarding.DeveloperApplication", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3176,6 +3339,23 @@ namespace Freeside.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_title_versions_titles_title_id");
+                });
+
+            modelBuilder.Entity("Freeside.Core.Media.TitleMedia", b =>
+                {
+                    b.HasOne("Freeside.Core.Catalog.Developer", null)
+                        .WithMany()
+                        .HasForeignKey("DeveloperId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_title_media_developers_developer_id");
+
+                    b.HasOne("Freeside.Core.Catalog.Title", null)
+                        .WithMany()
+                        .HasForeignKey("TitleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_title_media_titles_title_id");
                 });
 
             modelBuilder.Entity("Freeside.Core.Onboarding.DeveloperApplication", b =>

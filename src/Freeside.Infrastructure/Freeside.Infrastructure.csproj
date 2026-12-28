@@ -24,6 +24,9 @@
     <!-- Direct, so projects referencing this one get 10.0.16 and not the provider's minimum. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="NBitcoin" />
+    <!-- Title media re-encoding (#205, ADR 0017). Only the worker decodes images. -->
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <ProjectReference Include="..\Freeside.Core\Freeside.Core.csproj" />
   </ItemGroup>

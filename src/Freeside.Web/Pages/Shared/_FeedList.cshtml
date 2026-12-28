@@ -4,6 +4,10 @@
   @foreach (var item in Model)
   {
     <li data-testid="feed-item">
+      @if (item.Cover is { } cover)
+      {
+        <a href="/@item.DeveloperSlug/@item.Slug"><img class="thumb" data-testid="cover" src="@cover.Url" width="@cover.Width" height="@cover.Height" alt="@cover.AltText" loading="lazy"></a>
+      }
       <a href="/@item.DeveloperSlug/@item.Slug"><strong>@item.Name</strong></a>
       by <a href="/@item.DeveloperSlug">@item.DeveloperName</a>
       @if (item.Classification == ContentClassification.Mature)

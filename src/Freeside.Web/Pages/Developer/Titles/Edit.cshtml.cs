@@ -1,7 +1,9 @@
 using System.Globalization;
 using Freeside.Core.Catalog;
+using Freeside.Core.Media;
 using Freeside.Infrastructure.Accounts;
 using Freeside.Infrastructure.Catalog;
+using Freeside.Infrastructure.Media;
 using Freeside.Web.Accounts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -12,14 +14,20 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Freeside.Web.Pages.Developer.Titles;
 
 /// <summary>
-/// One title's management page (#68): store page, price, classification, changelogs per version,
-/// and listing. Only the owning developer gets anything but a 404.
+/// One title's management page (#68): store page, media (#205), price, classification, changelogs
+/// per version, and listing. Only the owning developer gets anything but a 404. Images are posted
+/// as an ordinary form, so uploading one needs no script.
 /// </summary>
 [Authorize]
 [EnableRateLimiting(AuthenticationSetup.RateLimitPolicy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement titles) : PageModel
+[RequestSizeLimit(TitleMedia.MaxSourceBytes + FormOverheadBytes)]
+[RequestFormLimits(MultipartBodyLengthLimit = TitleMedia.MaxSourceBytes + FormOverheadBytes)]
+public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement titles, TitleMediaUploads media) : PageModel
 {
+    /// <summary>Room for the other form fields around an image of the largest size accepted.</summary>
+    public const long FormOverheadBytes = 64 * 1024;
+
     [BindProperty(SupportsGet = true)]
     public Guid Id { get; set; }
 
@@ -42,7 +50,28 @@ public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement t
     [BindProperty]
     public string? Changelog { get; set; }
 
+    /// <summary>A new cover or screenshot (#205).</summary>
+    [BindProperty]
+    public IFormFile? Image { get; set; }
+
+    [BindProperty]
+    public MediaKind ImageKind { get; set; } = MediaKind.Screenshot;
+
+    [BindProperty]
+    public string? ImageAlt { get; set; }
+
+    [BindProperty]
+    public Guid MediaId { get; set; }
+
+    [BindProperty]
+    public bool Earlier { get; set; }
+
     public ManagedTitle? Managed { get; private set; }
+
+    /// <summary>This title's covers and screenshots: published, being checked, and recently rejected.</summary>
+    public IReadOnlyList<TitleMedia> Media { get; private set; } = [];
+
+    public bool MediaEnabled => media.Enabled;
 
     public string? Error { get; private set; }
 
@@ -81,6 +110,32 @@ public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement t
     public Task<IActionResult> OnPostChangelogAsync() =>
         ActAsync("Changelog saved.", () => titles.SetChangelogAsync(Account(), Id, Version ?? "", Changelog ?? "", HttpContext.RequestAborted));
 
+    public Task<IActionResult> OnPostMediaAsync() =>
+        ActAsync("Image uploaded. It appears once the malware scan and re-encoding finish, usually within a few minutes.", async () =>
+        {
+            if (Image is null)
+            {
+                throw new MediaRefusedException("Choose an image to upload.");
+            }
+
+            if (Image.Length > TitleMedia.MaxSourceBytes)
+            {
+                throw new MediaRefusedException($"An image can be at most {TitleMedia.MaxSourceBytes / (1024 * 1024)} MB.");
+            }
+
+            await using var content = Image.OpenReadStream();
+            await media.UploadAsync(Account(), Id, ImageKind, ImageAlt, content, HttpContext.RequestAborted);
+        });
+
+    public Task<IActionResult> OnPostRemoveMediaAsync() =>
+        ActAsync("Image removed.", () => media.RemoveAsync(Account(), MediaId, HttpContext.RequestAborted));
+
+    public Task<IActionResult> OnPostAltTextAsync() =>
+        ActAsync("Alt text saved.", () => media.SetAltTextAsync(Account(), MediaId, ImageAlt, HttpContext.RequestAborted));
+
+    public Task<IActionResult> OnPostMoveMediaAsync() =>
+        ActAsync("Screenshot moved.", () => media.MoveAsync(Account(), MediaId, Earlier, HttpContext.RequestAborted));
+
     private async Task<IActionResult> ActAsync(string done, Func<Task> action)
     {
         try
@@ -100,6 +155,10 @@ public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement t
         {
             Error = ex.Message;
         }
+        catch (MediaRefusedException ex)
+        {
+            Error = ex.Message;
+        }
 
         return await LoadAsync(fillForms: false) ? Page() : NotFound();
     }
@@ -115,6 +174,7 @@ public sealed class EditModel(UserManager<FreesideUser> users, TitleManagement t
             return false;
         }
 
+        Media = await media.MineAsync(Account(), Id, HttpContext.RequestAborted);
         if (fillForms)
         {
             var title = Managed.Title;

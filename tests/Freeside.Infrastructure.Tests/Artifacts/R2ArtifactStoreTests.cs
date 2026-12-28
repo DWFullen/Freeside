@@ -44,6 +44,24 @@ public sealed class R2ArtifactStoreTests
         Assert.DoesNotContain("test-secret-key", url.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Published_media_are_read_back_by_content_address_and_a_missing_object_is_null()
+    {
+        var s3 = R2ArtifactPublisherTests.S3.Create();
+        s3.Objects[$"sha256/{_sha}"] = [1, 2, 3];
+        using var store = new R2ArtifactStore((Amazon.S3.IAmazonS3)s3, Options().R2);
+
+        await using (var read = await store.OpenReadAsync(_sha, TestContext.Current.CancellationToken))
+        {
+            using var copy = new MemoryStream();
+            await read!.CopyToAsync(copy, TestContext.Current.CancellationToken);
+            Assert.Equal([1, 2, 3], copy.ToArray());
+        }
+
+        Assert.Null(await store.OpenReadAsync(new string('0', 64), TestContext.Current.CancellationToken));
+        Assert.Null(await store.OpenReadAsync("../secrets", TestContext.Current.CancellationToken));
+    }
+
     [Theory]
     [InlineData("http://acct.r2.cloudflarestorage.com", false, "regtest", "https URL")]
     [InlineData("http://127.0.0.1:9000", true, "mainnet", "only on regtest")]

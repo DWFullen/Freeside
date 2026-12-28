@@ -53,10 +53,11 @@ public sealed class CatalogSearch(FreesideDbContext db)
                 select new { title, developer.Slug, developer.DisplayName })
             .Skip((page - 1) * PageSize).Take(PageSize + 1)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var covers = await Media.TitleMediaQueries.CoverThumbsAsync(db, [.. rows.Select(r => r.title.Id)], cancellationToken).ConfigureAwait(false);
 
         var items = rows.Take(PageSize).Select(r => new FeedItem(
             r.Slug, r.DisplayName, r.title.Slug, r.title.Name, r.title.Summary, r.title.Classification, r.title.Tags,
-            r.title.FirstListedAt ?? r.title.CreatedAt)).ToList();
+            r.title.FirstListedAt ?? r.title.CreatedAt, covers.GetValueOrDefault(r.title.Id))).ToList();
         return new FeedPage(items, page, rows.Count > PageSize && page < MaxPage);
     }
 }

@@ -22,6 +22,11 @@
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageVersion Include="QRCoder" Version="1.10.0" />
+    <!-- Title media (#205, ADR 0017): decode and re-encode images in the worker. MIT; Skia's codecs
+         are the ones Chrome ships and fuzzes. NoDependencies: the native library needs nothing
+         beyond glibc, so it runs in the chiseled images. -->
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <!-- Store pages and changelogs (#69, #70): BSD-2, no dependencies. Raw HTML off, images and non-web links dropped (SafeMarkdown). -->
     <PackageVersion Include="Markdig" Version="1.8.0" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />

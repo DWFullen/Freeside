@@ -1,6 +1,7 @@
 @page "/developer/titles/{id:guid}"
 @model Freeside.Web.Pages.Developer.Titles.EditModel
 @using Freeside.Core.Catalog
+@using Freeside.Core.Media
 @{
     var managed = Model.Managed!;
     var title = managed.Title;
@@ -56,6 +57,60 @@
     <input asp-for="Store.Tags">
     <button type="submit">Save store page</button>
   </form>
+</section>
+
+<section class="media-admin" data-testid="media">
+  <h2>Cover and screenshots</h2>
+  <p>PNG, JPEG or WebP, up to @(TitleMedia.MaxSourceBytes / (1024 * 1024)) MB and at least @TitleMedia.MinWidth × @TitleMedia.MinHeight pixels. One cover and up to @TitleMedia.MaxScreenshots screenshots. Every image is scanned for malware and re-encoded before it's shown, which removes its metadata (such as the location in a photo's EXIF data).</p>
+  @foreach (var item in Model.Media)
+  {
+    <article data-testid="media-item">
+      <h3>@(item.Kind == MediaKind.Cover ? "Cover" : "Screenshot")</h3>
+      @if (item.State == MediaState.Published)
+      {
+        <img src="@Freeside.Infrastructure.Media.MediaPaths.For(item.ThumbSha256!)" width="@item.ThumbWidth" height="@item.ThumbHeight" alt="@item.AltText">
+        <form method="post" asp-page-handler="AltText">
+          <input type="hidden" name="MediaId" value="@item.Id">
+          <label for="alt-@item.Id">Alt text</label>
+          <input id="alt-@item.Id" name="ImageAlt" value="@item.AltText" maxlength="@TitleMedia.MaxAltTextLength" required>
+          <button type="submit">Save alt text</button>
+        </form>
+        @if (item.Kind == MediaKind.Screenshot)
+        {
+          <form method="post" asp-page-handler="MoveMedia"><input type="hidden" name="MediaId" value="@item.Id"><input type="hidden" name="Earlier" value="true"><button type="submit">Move earlier</button></form>
+          <form method="post" asp-page-handler="MoveMedia"><input type="hidden" name="MediaId" value="@item.Id"><input type="hidden" name="Earlier" value="false"><button type="submit">Move later</button></form>
+        }
+        <form method="post" asp-page-handler="RemoveMedia"><input type="hidden" name="MediaId" value="@item.Id"><button type="submit">Remove</button></form>
+      }
+      else if (item.State == MediaState.Scanning)
+      {
+        <p role="status" data-testid="media-scanning">Being checked: “@item.AltText”. Reload in a few minutes.</p>
+      }
+      else
+      {
+        <p role="alert" data-testid="media-rejected">Not published: @item.RejectReason</p>
+      }
+    </article>
+  }
+  @if (Model.MediaEnabled)
+  {
+    <form method="post" asp-page-handler="Media" enctype="multipart/form-data">
+      <fieldset>
+        <legend>Upload</legend>
+        <label><input type="radio" asp-for="ImageKind" value="@MediaKind.Cover"> Cover (replaces the current one once it's checked)</label>
+        <label><input type="radio" asp-for="ImageKind" value="@MediaKind.Screenshot"> Screenshot</label>
+      </fieldset>
+      <label for="Image">Image</label>
+      <input type="file" id="Image" name="Image" accept="image/png,image/jpeg,image/webp" required>
+      <label for="ImageAlt">Alt text: what the image shows, for people who can't see it</label>
+      <input id="ImageAlt" name="ImageAlt" maxlength="@TitleMedia.MaxAltTextLength" required>
+      <button type="submit">Upload image</button>
+    </form>
+  }
+  else
+  {
+    <p>Image uploads aren't available right now.</p>
+  }
 </section>
 
 <section>

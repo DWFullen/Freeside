@@ -9,7 +9,7 @@ namespace Freeside.Infrastructure.Uploads;
 
 /// <summary>
 /// Review of a developer's uploads after repeated violations (#105; project.md §5): once
-/// <see cref="UploadOptions.ViolationsForReview"/> uploads are rejected for breaking the rules
+/// <see cref="UploadOptions.ViolationsForReview"/> uploads (builds or title media) are rejected for breaking the rules
 /// within <see cref="UploadOptions.ViolationWindow"/>, new uploads are refused until an operator
 /// closes the review. Opening and closing are ledger rows. Published builds and buyers'
 /// libraries are untouched (P3).
@@ -60,6 +60,10 @@ public sealed partial class UploadReviews(
 
         var violations = await db.BuildUploads.AsNoTracking()
             .CountAsync(u => u.DeveloperId == developerId && u.Violation && u.UpdatedAt > since, cancellationToken).ConfigureAwait(false);
+
+        // Title media (#205) count too: the same developer, the same quarantine.
+        violations += await db.TitleMedia.AsNoTracking()
+            .CountAsync(m => m.DeveloperId == developerId && m.Violation && m.UpdatedAt > since, cancellationToken).ConfigureAwait(false);
         if (violations < settings.ViolationsForReview)
         {
             return false;

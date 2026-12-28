@@ -31,6 +31,10 @@
       @foreach (var title in Model.View.Titles)
       {
         <li>
+          @if (Model.View.Covers.GetValueOrDefault(title.Id) is { } cover)
+          {
+            <a href="/@developer.Slug/@title.Slug"><img class="thumb" data-testid="cover" src="@cover.Url" width="@cover.Width" height="@cover.Height" alt="@cover.AltText" loading="lazy"></a>
+          }
           <a href="/@developer.Slug/@title.Slug">@title.Name</a>
           @if (title.Summary is { } summary)
           {

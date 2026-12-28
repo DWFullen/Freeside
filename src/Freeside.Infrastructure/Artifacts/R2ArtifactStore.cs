@@ -13,23 +13,30 @@ namespace Freeside.Infrastructure.Artifacts;
 /// </summary>
 internal sealed class R2ArtifactStore : IArtifactStore, IDisposable
 {
-    private readonly AmazonS3Client _client;
+    private readonly IAmazonS3 _client;
     private readonly ArtifactOptions.R2Settings _settings;
 
     public R2ArtifactStore(IOptions<ArtifactOptions> options)
+        : this(CreateClient(options.Value.R2), options.Value.R2)
     {
-        _settings = options.Value.R2;
-        var http = new Uri(_settings.Endpoint!).Scheme == Uri.UriSchemeHttp;
-        _client = new AmazonS3Client(
-            new BasicAWSCredentials(_settings.AccessKeyId, _settings.SecretAccessKey),
+    }
+
+    internal R2ArtifactStore(IAmazonS3 client, ArtifactOptions.R2Settings settings)
+    {
+        _client = client;
+        _settings = settings;
+    }
+
+    private static AmazonS3Client CreateClient(ArtifactOptions.R2Settings settings) =>
+        new(
+            new BasicAWSCredentials(settings.AccessKeyId, settings.SecretAccessKey),
             new AmazonS3Config
             {
-                ServiceURL = _settings.Endpoint,
+                ServiceURL = settings.Endpoint,
                 ForcePathStyle = true,
                 AuthenticationRegion = "auto",
-                UseHttp = http,
+                UseHttp = new Uri(settings.Endpoint!).Scheme == Uri.UriSchemeHttp,
             });
-    }
 
     public async Task<Uri> GetDownloadUrlAsync(ArtifactRef artifact, TimeSpan lifetime, CancellationToken cancellationToken = default)
     {
@@ -49,7 +56,66 @@ internal sealed class R2ArtifactStore : IArtifactStore, IDisposable
         return new Uri(await _client.GetPreSignedURLAsync(request).ConfigureAwait(false));
     }
 
+    public async Task<Stream?> OpenReadAsync(string sha256, CancellationToken cancellationToken = default)
+    {
+        if (!Core.Catalog.Build.IsSha256(sha256))
+        {
+            return null;
+        }
+
+        try
+        {
+            var response = await _client.GetObjectAsync(new GetObjectRequest { BucketName = _settings.Bucket, Key = ArtifactRef.KeyFor(sha256) }, cancellationToken).ConfigureAwait(false);
+            return new OwnedStream(response.ResponseStream, response);
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
     public void Dispose() => _client.Dispose();
+
+    /// <summary>The response body, disposing the response with it.</summary>
+    private sealed class OwnedStream(Stream inner, IDisposable owner) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => inner.Length;
+
+        public override long Position { get => inner.Position; set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => inner.ReadAsync(buffer, offset, count, cancellationToken);
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+                owner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
 
     /// <summary><c>attachment</c> with an ASCII fallback name and the exact name in RFC 5987 form.</summary>
     internal static string ContentDisposition(string fileName)

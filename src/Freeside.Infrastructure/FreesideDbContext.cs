@@ -38,6 +38,8 @@ public sealed class FreesideDbContext(DbContextOptions<FreesideDbContext> option
 
     public DbSet<Core.Uploads.BuildUpload> BuildUploads => Set<Core.Uploads.BuildUpload>();
 
+    public DbSet<Core.Media.TitleMedia> TitleMedia => Set<Core.Media.TitleMedia>();
+
     public DbSet<Order> Orders => Set<Order>();
 
     public DbSet<Fees.PlatformPayment> PlatformPayments => Set<Fees.PlatformPayment>();

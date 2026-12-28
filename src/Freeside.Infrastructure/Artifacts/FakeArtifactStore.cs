@@ -59,6 +59,17 @@ public sealed class FakeArtifactStore(IOptions<ArtifactOptions> options, IDataPr
         return sha;
     }
 
+    public Task<Stream?> OpenReadAsync(string sha256, CancellationToken cancellationToken = default)
+    {
+        if (!Freeside.Core.Catalog.Build.IsSha256(sha256))
+        {
+            return Task.FromResult<Stream?>(null);
+        }
+
+        var path = PathFor(sha256);
+        return Task.FromResult<Stream?>(File.Exists(path) ? File.OpenRead(path) : null);
+    }
+
     public Task<bool> ExistsAsync(string sha256, long size, CancellationToken cancellationToken = default)
     {
         var file = new FileInfo(PathFor(sha256));

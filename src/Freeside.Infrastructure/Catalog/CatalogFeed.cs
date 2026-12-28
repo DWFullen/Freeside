@@ -14,7 +14,8 @@ public enum FeedOrder
 }
 
 /// <summary>One title in a feed, with what the card needs.</summary>
-public sealed record FeedItem(string DeveloperSlug, string DeveloperName, string Slug, string Name, string? Summary, ContentClassification Classification, IReadOnlyList<string> Tags, DateTimeOffset At);
+/// <param name="Cover">The cover's thumbnail (#205), if the title has one.</param>
+public sealed record FeedItem(string DeveloperSlug, string DeveloperName, string Slug, string Name, string? Summary, ContentClassification Classification, IReadOnlyList<string> Tags, DateTimeOffset At, Media.MediaImage? Cover = null);
 
 /// <summary>One page of a feed.</summary>
 public sealed record FeedPage(IReadOnlyList<FeedItem> Items, int Page, bool HasNext);
@@ -56,10 +57,12 @@ public sealed class CatalogFeed(FreesideDbContext db)
             ? joined.Where(r => r.title.LatestBuildAt > r.title.FirstListedAt).OrderByDescending(r => r.title.LatestBuildAt).ThenBy(r => r.title.Id)
             : joined.OrderByDescending(r => r.title.FirstListedAt).ThenBy(r => r.title.Id);
         var rows = await ordered.Skip((page - 1) * pageSize).Take(pageSize + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var covers = await Media.TitleMediaQueries.CoverThumbsAsync(db, [.. rows.Select(r => r.title.Id)], cancellationToken).ConfigureAwait(false);
 
         var items = rows.Take(pageSize).Select(r => new FeedItem(
             r.Slug, r.DisplayName, r.title.Slug, r.title.Name, r.title.Summary, r.title.Classification, r.title.Tags,
-            (order == FeedOrder.Updated ? r.title.LatestBuildAt : r.title.FirstListedAt) ?? r.title.CreatedAt)).ToList();
+            (order == FeedOrder.Updated ? r.title.LatestBuildAt : r.title.FirstListedAt) ?? r.title.CreatedAt,
+            covers.GetValueOrDefault(r.title.Id))).ToList();
         return new FeedPage(items, page, rows.Count > pageSize && page < MaxPage);
     }
 }

@@ -548,7 +548,7 @@
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )",
-          "NBitcoin": "[10.0.25, )",
+          "NBitcoin": "[10.0.26, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
           "OpenTelemetry.Extensions.Hosting": "[1.22.0, )"
         }
@@ -704,9 +704,9 @@
       },
       "NBitcoin": {
         "type": "CentralTransitive",
-        "requested": "[10.0.25, )",
-        "resolved": "10.0.25",
-        "contentHash": "xB8P9jZPNPL8q30iS52nsWfmTT8vJa2z9Ao0Y5zfcChhoSgpdtl1JEBuofKsCchwJdN8FkKCtc++tOMVLxlvcA==",
+        "requested": "[10.0.26, )",
+        "resolved": "10.0.26",
+        "contentHash": "TsoTEU5EScKq9uxiFjLFQN6ttuRoqupvvwiAgOyJAhjXv0ZWPCQwlYVxCt4P7mZbchVCFYd1j4DYTjE617JsdQ==",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "10.0.0",
           "Newtonsoft.Json": "13.0.4"

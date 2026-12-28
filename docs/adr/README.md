@@ -27,3 +27,4 @@ Rules:
 | [0014](0014-build-manifest-signing.md) | Build manifests are signed by the developer's pinned Nostr key | Accepted | — |
 | [0015](0015-receipt-signing-key.md) | Receipts are signed with an ECDSA P-256 key held in Key Vault | Accepted | — |
 | [0016](0016-operator-takedowns-and-malware-blocks.md) | Operator takedowns, and the malware block as the one exception to P3 | Accepted | Narrows P3 |
+| [0017](0017-email-azure-communication-services.md) | Transactional email through Azure Communication Services, with managed identity | Accepted | — |

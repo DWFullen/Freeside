@@ -64,7 +64,19 @@ variable "settings" {
     web_min_replicas       = number
     public_host            = string
     quarantine_scan_cap_gb = number
+    email_domain           = string # custom sending domain (ADR 0017); "" = the Azure-managed domain only
   })
+}
+
+variable "email_domain_state" {
+  description = "Stage of the custom email domain (email.tf, ADR 0017): \"\" until its DNS records are added, \"dns-set\" to have Azure verify them, \"verified\" once every record shows Verified. From the GitHub variable EMAIL_DOMAIN_STATE_<ENV>. Not secret."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = contains(["", "dns-set", "verified"], var.email_domain_state)
+    error_message = "email_domain_state must be \"\", \"dns-set\" or \"verified\"."
+  }
 }
 
 variable "tags" {

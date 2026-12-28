@@ -56,6 +56,11 @@ on:
         type: string
         required: false
         default: ""
+      email-domain-state:
+        description: Stage of the custom email domain (EMAIL_DOMAIN_STATE_<ENV>), "", dns-set or verified (ADR 0017).
+        type: string
+        required: false
+        default: ""
     secrets:
       AZURE_TENANT_ID:
         required: true
@@ -85,6 +90,7 @@ env:
   TF_VAR_secrets_ready: ${{ inputs.secrets-ready || '[]' }}
   TF_VAR_disabled_rails: ${{ inputs.disabled-rails || '[]' }}
   TF_VAR_btcpay_platform_store_id: ${{ inputs.btcpay-store-id }}
+  TF_VAR_email_domain_state: ${{ inputs.email-domain-state }}
   TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
   TFSTATE_RESOURCE_GROUP: ${{ vars.TFSTATE_RESOURCE_GROUP }}
   OPS_KEY_VAULT: ${{ vars.OPS_KEY_VAULT }}

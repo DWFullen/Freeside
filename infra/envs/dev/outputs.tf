@@ -10,5 +10,8 @@ output "platform" {
     custom_domain_txt         = module.platform.custom_domain_validation
     web_identity_client_id    = module.platform.app_identity_client_ids["web"]
     worker_identity_client_id = module.platform.app_identity_client_ids["worker"]
+    email_dns_records         = module.platform.email_dns_records
+    email_verification_states = module.platform.email_verification_states
+    email_from                = module.platform.email_from
   }
 }

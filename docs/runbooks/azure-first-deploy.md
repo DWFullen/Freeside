@@ -130,3 +130,38 @@ Sign in to the site with a passkey, copy your account ID from `/account`, and
 put it in the GitHub repository variable `OPERATOR_ACCOUNT_IDS_DEV` (`_UAT`, `_PROD`
 for the others: each environment has its own database, so its own IDs) as a JSON list
 (placeholder `operator-accounts`, #80), and re-run the apply.
+
+## 11. Email (placeholder `email-provider`, #17, ADR 0017)
+
+Email works from the first apply: the worker sends through Azure Communication
+Services with its managed identity, from the Azure-managed domain (the
+`email_from` output, `DoNotReply@<guid>.azurecomm.net`). That domain allows
+only 10 emails an hour, so dev stays on it and uat and prod move to their own
+domain. There is no secret to set.
+
+For uat (`mail.uat.freesidegames.com`) and prod (`freesidegames.com`):
+
+1. After the environment's apply, read its `email_dns_records` output and add
+   the four records at your DNS host: Domain (TXT), SPF (TXT), DKIM and DKIM2
+   (CNAMEs). Use the names and values exactly as given.
+2. Once, for all environments, add DMARC as a TXT record at
+   `_dmarc.freesidegames.com`: `v=DMARC1; p=quarantine; adkim=s; aspf=s`.
+   After two weeks of normal sending, change `p=quarantine` to `p=reject`.
+3. Set the GitHub variable `EMAIL_DOMAIN_STATE_<ENV>` to `dns-set` and re-run
+   the apply. Terraform asks Azure to verify each record.
+4. Wait until all four entries in the `email_verification_states` output show
+   `Verified` (re-run the plan to refresh it; usually minutes, up to a day
+   while DNS propagates). If one failed because DNS hadn't propagated, press
+   **Verify** next to it on the domain in the portal: that only re-checks DNS.
+5. Set `EMAIL_DOMAIN_STATE_<ENV>` to `verified` and re-run the apply. The
+   domain is linked, a `no-reply` sender named "Freeside" is created, and the
+   worker sends from `Freeside <no-reply@<domain>>`.
+6. Prod, before public launch: ask Azure Support for higher sending limits on
+   the prod domain (the default is 30 a minute and 100 an hour, shared by
+   every environment in the subscription). Microsoft requires a failure rate
+   under 1%.
+
+*To confirm on the first dev run:* that a sign-in link arrives. If the worker
+logs a 403 from `communication.azure.com`, the custom role isn't enough; say
+so in #17, and the fix is the built-in Communication and Email Service Owner
+role (ADR 0017, Consequences).

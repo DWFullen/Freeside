@@ -21,7 +21,7 @@
          left out on purpose: its server.address tag would carry the BTCPay onion host. -->
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
-    <PackageVersion Include="QRCoder" Version="1.9.0" />
+    <PackageVersion Include="QRCoder" Version="1.10.0" />
     <!-- Store pages and changelogs (#69, #70): BSD-2, no dependencies. Raw HTML off, images and non-web links dropped (SafeMarkdown). -->
     <PackageVersion Include="Markdig" Version="1.8.0" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
@@ -33,7 +33,7 @@
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.16" />
-    <PackageVersion Include="NBitcoin" Version="10.0.25" />
+    <PackageVersion Include="NBitcoin" Version="10.0.26" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
   <ItemGroup Label="Analyzers">

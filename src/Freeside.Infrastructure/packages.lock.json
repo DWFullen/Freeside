@@ -154,9 +154,9 @@
       },
       "NBitcoin": {
         "type": "Direct",
-        "requested": "[10.0.25, )",
-        "resolved": "10.0.25",
-        "contentHash": "xB8P9jZPNPL8q30iS52nsWfmTT8vJa2z9Ao0Y5zfcChhoSgpdtl1JEBuofKsCchwJdN8FkKCtc++tOMVLxlvcA==",
+        "requested": "[10.0.26, )",
+        "resolved": "10.0.26",
+        "contentHash": "TsoTEU5EScKq9uxiFjLFQN6ttuRoqupvvwiAgOyJAhjXv0ZWPCQwlYVxCt4P7mZbchVCFYd1j4DYTjE617JsdQ==",
         "dependencies": {
           "Newtonsoft.Json": "13.0.4"
         }

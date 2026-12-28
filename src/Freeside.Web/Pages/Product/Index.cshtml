@@ -13,6 +13,10 @@
   <link rel="stylesheet" href="/@developer.Slug/theme.css">
 }
 <article class="product" data-testid="product">
+  @if (view.Gallery.Cover is { } cover)
+  {
+    <img class="cover" data-testid="cover" src="@cover.Url" width="@cover.Width" height="@cover.Height" alt="@cover.AltText">
+  }
   <h1>@title.Name</h1>
   <p>by <a href="/@developer.Slug">@developer.DisplayName</a></p>
   @if (title.Summary is { } summary)
@@ -60,6 +64,17 @@
       <p role="status" data-testid="not-for-sale">This title can't be bought right now. If you already own it, it's in your <a href="/library">library</a>.</p>
     }
   </section>
+
+  @if (view.Gallery.Screenshots.Count > 0)
+  {
+    <h2>Screenshots</h2>
+    <ul class="screenshots" data-testid="screenshots">
+      @foreach (var shot in view.Gallery.Screenshots)
+      {
+        <li><a href="@shot.Full.Url"><img src="@shot.Thumb.Url" width="@shot.Thumb.Width" height="@shot.Thumb.Height" alt="@shot.Thumb.AltText" loading="lazy"></a></li>
+      }
+    </ul>
+  }
 
   @if (title.Description is { } description)
   {

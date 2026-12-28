@@ -94,6 +94,12 @@ internal sealed class AzureQuarantineStore : IQuarantineStore
         return properties.Value.ContentLength;
     }
 
+    public async Task WriteAsync(string blobName, Stream content, CancellationToken cancellationToken = default)
+    {
+        await _container.CreateIfNotExistsAsync(PublicAccessType.None, cancellationToken: cancellationToken).ConfigureAwait(false);
+        await _container.GetBlobClient(blobName).UploadAsync(content, overwrite: false, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<Stream> OpenReadAsync(string blobName, CancellationToken cancellationToken = default)
     {
         try

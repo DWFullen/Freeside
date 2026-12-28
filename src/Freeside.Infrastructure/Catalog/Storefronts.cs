@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Freeside.Infrastructure.Catalog;
 
 /// <summary>A storefront as buyers see it: the developer, their branding and the titles this viewer may see.</summary>
-public sealed record StorefrontView(Developer Developer, Storefront? Branding, IReadOnlyList<Title> Titles)
+/// <param name="Covers">Cover thumbnails by title ID (#205); titles without one are left out.</param>
+public sealed record StorefrontView(Developer Developer, Storefront? Branding, IReadOnlyList<Title> Titles, IReadOnlyDictionary<Guid, Media.MediaImage> Covers)
 {
     /// <summary>Paused developers keep their page and titles, but nothing can be bought (P7).</summary>
     public bool CanSell => Developer.CanSell;
@@ -37,7 +38,8 @@ public sealed class Storefronts(FreesideDbContext db, Core.Ledger.ILedgerWriter 
             .Where(t => t.DeveloperId == developer.Id)
             .OrderByDescending(t => t.FirstListedAt).ThenBy(t => t.Name)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        return new StorefrontView(developer, branding, titles);
+        var covers = await Media.TitleMediaQueries.CoverThumbsAsync(db, [.. titles.Select(t => t.Id)], cancellationToken).ConfigureAwait(false);
+        return new StorefrontView(developer, branding, titles, covers);
     }
 
     /// <summary>The accent colour for <c>/{dev-slug}/theme.css</c>, or null for none.</summary>

@@ -44,3 +44,38 @@ figure svg {
 .storefront h1 {
   border-bottom: 0.3rem solid var(--accent, #555);
 }
+
+/* Title media (#205). Width and height attributes reserve the space; these keep images inside the column. */
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+.cover {
+  display: block;
+  margin: 1rem 0;
+}
+
+.feed li,
+.titles li {
+  margin-bottom: 1rem;
+}
+
+.feed .thumb,
+.titles .thumb {
+  display: block;
+  max-width: 16rem;
+  margin-bottom: 0.25rem;
+}
+
+.screenshots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+}
+
+.media-admin img {
+  max-width: 12rem;
+}

@@ -11,7 +11,8 @@ namespace Freeside.Infrastructure.Catalog;
 public sealed record ProductVersion(string Version, IReadOnlyList<BuildOs> Platforms, string? Changelog, DateTimeOffset ReleasedAt);
 
 /// <summary>A title's product page as buyers see it (#70).</summary>
-public sealed record ProductView(Developer Developer, Title Title, IReadOnlyList<ProductVersion> Versions, ExchangeRate? Rate, int RefundDays)
+/// <param name="Gallery">The cover and screenshots (#205).</param>
+public sealed record ProductView(Developer Developer, Title Title, IReadOnlyList<ProductVersion> Versions, ExchangeRate? Rate, int RefundDays, Media.TitleGallery Gallery)
 {
     /// <summary>Mature titles need the age gate first (D15). Adult and held titles never reach here.</summary>
     public bool NeedsAgeGate => CatalogVisibility.NeedsAgeGate(Title);
@@ -56,7 +57,8 @@ public sealed partial class ProductPages(FreesideDbContext db, IServiceProvider 
             .ToList();
 
         var rate = found.title.Price is { Kind: not PriceKind.Free } ? await RateAsync(cancellationToken).ConfigureAwait(false) : null;
-        return new ProductView(found.developer, found.title, versions, rate, Math.Max(RefundPolicy.FloorDays, found.developer.RefundWindowDays));
+        var gallery = await Media.TitleMediaQueries.GalleryAsync(db, found.title.Id, cancellationToken).ConfigureAwait(false);
+        return new ProductView(found.developer, found.title, versions, rate, Math.Max(RefundPolicy.FloorDays, found.developer.RefundWindowDays), gallery);
     }
 
     private async Task<ExchangeRate?> RateAsync(CancellationToken cancellationToken)

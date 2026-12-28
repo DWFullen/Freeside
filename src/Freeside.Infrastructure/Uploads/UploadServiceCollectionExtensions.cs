@@ -24,8 +24,14 @@ public static class UploadServiceCollectionExtensions
         services.TryAddScoped<UploadChecks>();
         services.TryAddScoped<UploadPipeline>();
         services.TryAddScoped<UploadPromotion>();
+
+        // Title media (#205) share the quarantine, the scanner and the review.
+        services.TryAddScoped<Media.TitleMediaUploads>();
+        services.TryAddScoped<Media.TitleMediaPipeline>();
+        services.TryAddScoped<Media.TitleMediaServing>();
         if (worker)
         {
+            services.AddHostedService<Media.TitleMediaPipelineService>();
             services.AddHostedService<UploadPromotionService>();
             services.AddHostedService<UploadMaintenance>();
             services.AddHostedService<UploadPipelineService>();

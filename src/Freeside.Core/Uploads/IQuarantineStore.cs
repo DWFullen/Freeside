@@ -20,6 +20,12 @@ public interface IQuarantineStore
     /// <summary>Commits the blocks in order and returns the blob's size.</summary>
     Task<long> CommitAsync(string blobName, IReadOnlyList<string> blockIds, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Writes a whole blob from the server, never over an existing one: title media (#205), which
+    /// are small enough to pass through the web tier. Lands in the same quarantine and scan.
+    /// </summary>
+    Task WriteAsync(string blobName, Stream content, CancellationToken cancellationToken = default);
+
     /// <summary>Reads the committed blob (server side only).</summary>
     /// <exception cref="FileNotFoundException">The blob isn't there.</exception>
     Task<Stream> OpenReadAsync(string blobName, CancellationToken cancellationToken = default);

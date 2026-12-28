@@ -34,4 +34,10 @@ public sealed record ArtifactRef
 public interface IArtifactStore
 {
     Task<Uri> GetDownloadUrlAsync(ArtifactRef artifact, TimeSpan lifetime, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reads a published object on the server, for title media (#205), which this site serves from
+    /// its own origin. Null if nothing is at <paramref name="sha256"/>'s address.
+    /// </summary>
+    Task<Stream?> OpenReadAsync(string sha256, CancellationToken cancellationToken = default);
 }

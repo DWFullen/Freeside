@@ -73,6 +73,7 @@ app.MapReceiptKeys();
 app.MapFakeQuarantine();
 app.MapPayoutTransparency();
 app.MapStorefrontThemes();
+app.MapTitleMedia();
 app.MapRazorPages();
 
 app.Run();

@@ -109,6 +109,10 @@ public sealed class R2ArtifactPublisherTests
                     return Objects.TryGetValue(head.Key, out var found)
                         ? Task.FromResult(new GetObjectMetadataResponse { ContentLength = found.Length })
                         : Task.FromException<GetObjectMetadataResponse>(Error(HttpStatusCode.NotFound));
+                case ("GetObjectAsync", GetObjectRequest get):
+                    return Objects.TryGetValue(get.Key, out var body)
+                        ? Task.FromResult(new GetObjectResponse { ResponseStream = new MemoryStream(body), ContentLength = body.Length })
+                        : Task.FromException<GetObjectResponse>(Error(HttpStatusCode.NotFound));
                 case ("InitiateMultipartUploadAsync", InitiateMultipartUploadRequest start):
                     var id = Guid.NewGuid().ToString("N");
                     _uploads[id] = [];

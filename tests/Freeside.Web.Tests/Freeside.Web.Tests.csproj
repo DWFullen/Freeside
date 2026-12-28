@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="..\Freeside.Infrastructure.Tests\PostgresFixture.cs" Link="Accounts\PostgresFixture.cs" />
     <Compile Include="..\Freeside.Infrastructure.Tests\Refunds\RefundSeed.cs" Link="Catalog\RefundSeed.cs" />
+    <Compile Include="..\Freeside.Infrastructure.Tests\Media\TestImages.cs" Link="Catalog\TestImages.cs" />
   </ItemGroup>
 
   <!-- Captured BTCPay webhooks (tests/Fixtures/README.md). -->
